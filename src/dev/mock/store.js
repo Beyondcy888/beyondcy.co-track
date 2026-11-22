@@ -12,6 +12,8 @@ export const ROLES = [
   { id: 'beefix', name: 'Beefix', is_admin: false, layout: 'single', sort_order: 20 },
   { id: 'homy8', name: 'Homy8', is_admin: false, layout: 'single', sort_order: 30 },
   { id: 'behomy', name: 'Behomy', is_admin: false, layout: 'team', sort_order: 40 },
+  // update v5: clients who only see the Beyond 360° Dashboard (10_update_v5.sql)
+  { id: 'stakeholder', name: 'Stakeholder', is_admin: false, layout: null, sort_order: 90 },
 ];
 
 export const BRANDS = [
@@ -57,6 +59,7 @@ export const PEOPLE = [
   { id: 'u-anne', email: 'anne@beyondcy.co', display_name: 'Anne', role_id: 'behomy', is_active: true },
   { id: 'u-rina', email: 'rina.new@beyondcy.co', display_name: 'rina.new', role_id: null, is_active: true },
   { id: 'u-bagas', email: 'bagas@beyondcy.co', display_name: 'Bagas', role_id: 'beefix', is_active: false },
+  { id: 'u-client', email: 'client@example.com', display_name: 'Nadia', role_id: 'stakeholder', is_active: true },
 ].map((p) => ({ ...p, avatar_path: null, avatar_updated_at: null, created_at: '2026-10-01T02:00:00Z' }));
 
 export const EXEMPT = ['u-admin'];

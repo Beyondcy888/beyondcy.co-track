@@ -2,7 +2,6 @@
 // ONE shared component (update v3, 04 §1 and 05 §1): the Admin Dashboard shows it for every
 // tracker, and each tracker page shows it for that page's scope. It takes the same numbers
 // as the progress module (lib/progress.js), so the two always agree.
-import { useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { formatAchievement } from '../lib/progress.js';
 import { daysInMonth } from '../lib/time.js';
@@ -12,38 +11,19 @@ import { Gauge, IllusCards, IllusHourglass, IllusPhone } from './illustrations.j
 const fmt = (n) => Number(n).toLocaleString('en-US');
 
 /**
- * One box. The box keeps its size; the number is as big as fits (it shrinks only for long
- * values), and the illustration behind it grows into whatever room the number leaves,
- * so it never sits on top of the number or the line below.
+ * One box. The illustration has one fixed size (from the box's height, boxes.css), the same
+ * on every page whatever the number; the number is as big as fits beside it (it shrinks
+ * only for long values), so the text never sits under the artwork (update v5, file 04 §1).
  */
 function StatBox({ label, value, frac = null, unit = null, line, illus, className = '' }) {
-  const boxRef = useRef(null);
-  const numRef = useRef(null);
   const text = String(value);
 
-  useLayoutEffect(() => {
-    const box = boxRef.current;
-    const num = numRef.current;
-    if (!box || !num) return undefined;
-    const measure = () => {
-      const n = num.getBoundingClientRect();
-      // how wide the number is, and where its bottom edge sits inside the box
-      box.style.setProperty('--num-w', `${Math.ceil(n.width)}px`);
-      box.style.setProperty('--num-b', `${Math.ceil(n.bottom - box.getBoundingClientRect().top)}px`);
-    };
-    measure();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(measure); // also fires when the web font arrives
-    ro.observe(num);
-    return () => ro.disconnect();
-  }, []);
-
   return (
-    <li ref={boxRef} className={`stat-box ${className}`}>
+    <li className={`stat-box ${className}`}>
       <p className="stat-label">{label}</p>
       {/* --chars: how many characters must fit (the smaller parts count for less) */}
       <p className="stat-num mono" style={{ '--chars': Math.max(text.length + (frac ? frac.length * 0.56 : 0) + (unit ? unit.length * 0.42 + 0.3 : 0), 3) }}>
-        <span ref={numRef} className="stat-num-in">
+        <span className="stat-num-in">
           {text}
           {frac && <span className="stat-frac">{frac}</span>}
           {unit && <span className="stat-unit">{unit}</span>}

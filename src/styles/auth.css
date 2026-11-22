@@ -1,76 +1,72 @@
-/* Login / reset (reference 2): black dot field left, dark form right with underline inputs. */
+/* Login / reset password (update v5, file 03 §2): ONE login for the Tracker and the Dashboard.
+   The background is the maintenance page's fluid shapes (FluidBackground.jsx reuses the
+   module's .bym-bg markup and CSS); on top, a frosted dark card with the form.
+   The background is a fixed layer and the form scrolls above it, so a phone keyboard never
+   clips the card. */
 
 .auth {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  position: relative;
   min-height: 100vh;
   min-height: 100svh;
-  background: var(--panel);
+  background: #131218;
 }
 
-.auth-art {
-  position: relative;
-  overflow: hidden;
-  background: #0b0a0f;
-}
-
-.dotfield {
-  --gap: 30px;
-  position: absolute;
+/* the module's .bym root is a full-height flex box with overflow hidden: here it's just a
+   fixed layer behind the page */
+.bym.fluid-bg {
+  position: fixed;
   inset: 0;
-  background-image: radial-gradient(circle at center, var(--dot-dim) 1.7px, transparent 2.3px);
-  background-size: var(--gap) var(--gap);
-  background-position: 0 0;
+  z-index: 0;
+  display: block;
+  min-height: 0;
+  pointer-events: none;
 }
 
-.df {
-  position: absolute;
-  left: calc(var(--x) * var(--gap) + var(--gap) / 2 - 5px);
-  top: calc(var(--y) * var(--gap) + var(--gap) / 2 - 5px);
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-}
-
-.df-u {
-  background: var(--status-uploaded);
-}
-
-.df-p {
-  box-shadow: inset 0 0 0 2px var(--status-planned);
-}
-
-.df-n {
-  width: 6px;
-  height: 6px;
-  margin: 2px;
-  background: var(--status-not-started);
-}
-
-.df-v {
-  background: var(--accent);
-}
-
-.auth-panel {
+.auth-scroll {
+  position: relative;
+  z-index: 1;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  padding: var(--s7) clamp(24px, 6vw, 96px);
+  justify-content: center;
+  gap: 20px;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 48px 20px 28px;
 }
 
-.auth-inner {
+.auth-card {
   width: 100%;
-  max-width: 400px;
+  max-width: 440px;
+  padding: 40px 40px 34px;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 28px;
+  background: linear-gradient(160deg, rgb(32 30 40 / 0.78) 0%, rgb(19 18 24 / 0.72) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    0 40px 90px -30px rgb(0 0 0 / 0.75);
+  -webkit-backdrop-filter: blur(26px) saturate(140%);
+  backdrop-filter: blur(26px) saturate(140%);
+}
+
+/* the logo sits above the form (dark card: white "cy" and ring) */
+.auth-logo {
+  display: block;
 }
 
 .auth-form {
-  margin-top: 56px;
+  display: flex;
+  flex-direction: column;
+  margin-top: 36px;
 }
 
+/* the maintenance page's bold serif */
 .auth-title {
-  font-size: 1.75rem;
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  line-height: 1.15;
+  font-family: "DM Serif Display", Georgia, "Times New Roman", serif;
+  font-size: 2.5rem;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 1.05;
 }
 
 .auth-text {
@@ -85,83 +81,131 @@
   overflow-wrap: anywhere;
 }
 
-/* underline inputs */
-.uline {
+/* boxed fields on the glass */
+.field-box {
+  margin-top: 20px;
+}
+
+.auth-text + .field-box {
   margin-top: 28px;
 }
 
-.uline label {
+.field-box label {
   display: block;
+  margin-bottom: 8px;
   color: var(--text-dim);
   font-size: var(--fs-sm);
+  font-weight: 500;
 }
 
-.uline-row {
-  display: flex;
-  align-items: center;
-  border-bottom: 1px solid var(--line);
-  transition: border-color 0.15s;
-}
-
-.uline input {
+.field-box input,
+.field-box-row {
   width: 100%;
-  min-width: 0;
-  padding: 10px 0 10px;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  background: transparent;
+  min-height: 48px;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.05);
   color: var(--text);
   font-size: var(--fs-md);
-  transition: border-color 0.15s;
+  transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
 }
 
-.uline-row input {
-  border-bottom: 0;
+.field-box input {
+  min-width: 0;
+  padding: 0 14px;
 }
 
-.uline input::placeholder {
+.field-box-row {
+  display: flex;
+  align-items: center;
+}
+
+.field-box-row input {
+  flex: 1;
+  min-height: 46px;
+  border: 0;
+  background: transparent;
+}
+
+.field-box input::placeholder {
   color: color-mix(in srgb, var(--text-dim) 60%, transparent);
 }
 
-.uline input:focus {
-  outline: none;
-  border-bottom-color: var(--accent);
+.field-box input:hover,
+.field-box-row:hover {
+  border-color: rgb(255 255 255 / 0.2);
 }
 
-.uline-row:focus-within {
-  border-bottom-color: var(--accent);
-}
-
-.uline input:focus-visible {
-  outline: none;
-}
-
-.uline-toggle {
-  flex: none;
-  padding: 4px 8px;
+.field-box-row input:hover {
   border: 0;
-  border-radius: 6px;
+}
+
+.field-box > input:focus,
+.field-box-row:focus-within {
+  outline: none;
+  border-color: var(--accent);
+  background: rgb(255 255 255 / 0.07);
+  box-shadow: 0 0 0 3px rgb(158 205 89 / 0.22);
+}
+
+.field-box input:focus-visible {
+  outline: none;
+}
+
+.field-box-toggle {
+  flex: none;
+  min-height: 34px;
+  margin-right: 7px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
   background: none;
   color: var(--text-dim);
   font-size: var(--fs-sm);
+  font-weight: 500;
 }
 
-.uline-toggle:hover {
+.field-box-toggle:hover {
+  background: rgb(255 255 255 / 0.06);
   color: var(--text);
 }
 
 .auth-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   margin-top: 18px;
+  padding: 11px 14px;
+  border: 1px solid rgb(255 107 107 / 0.28);
+  border-radius: 12px;
+  background: rgb(255 107 107 / 0.1);
   color: var(--danger-light);
+  font-size: var(--fs-body);
   line-height: 1.45;
 }
 
-.auth-actions {
+.auth-error svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.auth-submit {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 26px;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.auth-submit:disabled {
+  opacity: 0.75;
+  cursor: progress;
+}
+
+.auth-links {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s4);
-  margin-top: 32px;
+  justify-content: center;
+  margin-top: 18px;
 }
 
 .auth-link {
@@ -169,10 +213,33 @@
   text-decoration-color: color-mix(in srgb, var(--text-dim) 50%, transparent);
 }
 
-.auth-submit {
-  min-width: 120px;
-  min-height: 44px;
-  padding: 0 28px;
+.auth-foot {
+  color: rgb(238 236 244 / 0.55);
+  font-size: var(--fs-xs);
+}
+
+.sk-auth {
+  margin-top: 36px;
+}
+
+@media (max-width: 520px) {
+  .auth-scroll {
+    justify-content: flex-start;
+    padding: 28px 14px 22px;
+  }
+
+  .auth-card {
+    padding: 30px 22px 26px;
+    border-radius: 24px;
+  }
+
+  .auth-form {
+    margin-top: 28px;
+  }
+
+  .auth-title {
+    font-size: 2.125rem;
+  }
 }
 
 /* blocked account screen */
@@ -194,27 +261,6 @@
 
 .no-access-link {
   margin-top: 6px;
-}
-
-@media (max-width: 860px) {
-  .auth {
-    grid-template-columns: 1fr;
-    grid-template-rows: 132px 1fr;
-  }
-
-  .auth-panel {
-    align-items: flex-start;
-    padding: 36px 20px 48px;
-  }
-
-  .auth-form {
-    margin-top: 40px;
-  }
-}
-
-/* the logo sits above the form (dark panel only: white "cy" and ring) */
-.auth-logo {
-  margin-bottom: 4px;
 }
 
 .blocked .logo {

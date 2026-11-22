@@ -4,6 +4,7 @@ import { useAppData } from './AppDataProvider.jsx';
 import { normalizeItem } from './api.js';
 import { useAuth } from '../auth/AuthContext.js';
 import { friendlyError } from '../lib/errors.js';
+import { STAKEHOLDER } from '../lib/roles.js';
 import { monthEnd, monthStart } from '../lib/time.js';
 import { RevisionDialog } from '../review/RevisionDialog.jsx';
 import { useToast } from '../ui/Toast.jsx';
@@ -317,7 +318,11 @@ export function TrackerProvider({ roleId = null, month = null, children }) {
 
   const role = roleId ? app.rolesById[roleId] : null;
   const brands = roleId ? app.brandsForRole(roleId) : app.brands;
-  const team = useMemo(() => (roleId ? app.people.filter((p) => p.role_id === roleId) : app.people), [app.people, roleId]);
+  // the page's tracker; without one (the Admin Dashboard) everyone except stakeholders (v5)
+  const team = useMemo(
+    () => (roleId ? app.people.filter((p) => p.role_id === roleId) : app.people.filter((p) => p.role_id !== STAKEHOLDER)),
+    [app.people, roleId],
+  );
   const itemsById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   /** The active people of a tracker: who can be an item's PIC. */
   const membersOf = useCallback(

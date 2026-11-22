@@ -1,9 +1,11 @@
 /* The four summary boxes (09 §9.1; bigger numbers and illustrations in update v3, 04 §1).
    One shared component: the Admin Dashboard and every tracker page.
 
-   The boxes keep their size. Inside, the number is as big as fits and the illustration
-   grows into the room the number leaves (--num-w is measured by StatBox), so the
-   illustration never sits on top of the number or the line below it. */
+   Update v5 (file 04 §1): the illustration has ONE fixed size, set from the box's height
+   (--box-h) with a fixed ratio. It used to grow into the room the number left (--num-w) and
+   with the box's width (cqi), so a wider number ("68.8%" vs "52%") or a narrower box on
+   another page shrank it. Now the number adapts instead: it is as big as fits in the column
+   beside the illustration, so the text never sits under the artwork. */
 
 .stat-boxes {
   display: grid;
@@ -18,14 +20,17 @@
 }
 
 .stat-box {
+  /* the box's height, and the illustration's fixed size from it (same on every page) */
+  --box-h: 172px;
+  --illus: calc(var(--box-h) * 0.88);
   /* how much of the illustration's width its artwork fills, from the box's right edge */
   --art: 0.7;
-  /* the illustration's size: big by default, smaller only when a long number needs the room */
-  --illus: clamp(104px, min(62cqi, calc((100cqi - 34px - var(--num-w, 150px)) / var(--art))), 250px);
+  /* the text column: everything left of the artwork */
+  --text-w: calc(100cqi - var(--illus) * var(--art) - 8px);
   position: relative;
   isolation: isolate;
   container-type: inline-size;
-  min-height: 172px;
+  min-height: var(--box-h);
   overflow: hidden;
   padding: 14px 20px 14px;
   border-radius: var(--r-panel);
@@ -62,7 +67,7 @@
   position: relative;
   z-index: 1;
   margin-top: 5px;
-  font-size: min(clamp(3.5rem, 4.5vw, 5.25rem), calc((100cqi - 40px) / (var(--chars, 3) * 0.66)));
+  font-size: min(clamp(3.5rem, 4.5vw, 5.25rem), calc(var(--text-w) / (var(--chars, 3) * 0.66)));
   font-weight: 800;
   line-height: 0.88;
   letter-spacing: -0.06em;
@@ -101,7 +106,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 2px 12px;
-  max-width: max(104px, calc(100cqi - 44px - var(--illus) * var(--art)));
+  max-width: max(96px, var(--text-w));
   margin-top: 9px;
   color: var(--text-dim);
   font-size: var(--fs-sm);
@@ -143,9 +148,11 @@
   color: var(--danger-light);
 }
 
-/* the illustration: bottom-right, tilted, partly cut off by the box edge, behind the text */
+/* the illustration: bottom-right, tilted, partly cut off by the box edge, behind the text.
+   Its size never depends on the text or the box's width. */
 .stat-illus {
   position: absolute;
+  flex-shrink: 0;
   right: calc(var(--illus) * -0.14);
   bottom: calc(var(--illus) * -0.3);
   z-index: 0;
@@ -162,21 +169,23 @@
   height: 100%;
 }
 
-/* the gauge stays whole (only its hub is cut by the edge), so its reading is never hidden */
-/* It is a half circle, so it may also tuck in below the number (--num-b = the number's bottom
-   edge): whichever leaves it bigger, the room beside the number or the room under it. */
+/* The gauge stays whole except its hub, which sits on the box's bottom edge, so its reading is
+   never hidden. As a half circle it sits BELOW the number (its arc starts lower than the
+   biggest number ends), so the number may use the whole width; only the line below keeps
+   clear of it. */
 .stat-box--gauge {
+  --illus: calc(var(--box-h) * 0.9);
   --art: 0.98;
-  --illus: clamp(
-    104px,
-    min(62cqi, max(calc((100cqi - 34px - var(--num-w, 150px)) / var(--art)), calc((168px - var(--num-b, 112px)) * 2))),
-    250px
-  );
+}
+
+.stat-box--gauge .stat-num {
+  font-size: min(clamp(3.5rem, 4.5vw, 5.25rem), calc((100cqi - 8px) / (var(--chars, 3) * 0.66)));
 }
 
 .stat-box--gauge .stat-illus {
   right: 8px;
-  bottom: calc(var(--illus) * -0.33);
+  /* the hub's centre (84/128 of the drawing) lands 6px below the box's bottom edge */
+  bottom: calc(var(--illus) * (84 / 128) - var(--illus) - 6px);
   transform: rotate(-6deg);
 }
 

@@ -70,7 +70,7 @@ function AllBrandsCalendar({ items, onOpen }) {
 
   const brandOptions = (f.tracker ? app.brandsForRole(f.tracker) : app.brands).map((b) => [b.id, b.name]);
   const picOptions = useMemo(() => {
-    const ids = new Set(app.people.filter((p) => p.role_id && !app.rolesById[p.role_id]?.is_admin && p.is_active).map((p) => p.id));
+    const ids = new Set(app.people.filter((p) => app.isStaff(p) && p.is_active).map((p) => p.id));
     items.forEach((i) => i.pic_id && ids.add(i.pic_id));
     const list = [...ids]
       .map((id) => ({ value: id, label: app.peopleById[id]?.display_name ?? 'Former member', personId: id }))

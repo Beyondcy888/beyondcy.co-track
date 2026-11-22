@@ -1,28 +1,40 @@
+// The one login page for the Tracker and the Beyond 360° Dashboard (update v5, file 03).
+// The background is the maintenance page's fluid shapes; on top, a frosted dark card.
+// No sign-up: accounts are created by Admin Beyondcy in Supabase.
 import { useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext.js';
-import { DotField } from './DotField.jsx';
+import { FluidBackground } from './FluidBackground.jsx';
+import { destinationAfterSignIn, GoToDashboard, readNext } from './routing.jsx';
 import { Logo } from '../ui/bits.jsx';
+import { IconAlert } from '../ui/icons.jsx';
 
 export function AuthLayout({ children }) {
   return (
     <div className="auth">
-      <div className="auth-art">
-        <DotField />
-      </div>
-      <main className="auth-panel">
-        <div className="auth-inner">
-          <Logo height={30} className="auth-logo" />
+      <FluidBackground />
+      <main className="auth-scroll">
+        <div className="auth-card">
+          <Logo height={28} className="auth-logo" />
           {children}
         </div>
+        <p className="auth-foot">© {new Date().getFullYear()} Beyondcy Kreatif Global</p>
       </main>
     </div>
   );
 }
 
+export function AuthError({ children }) {
+  return (
+    <p className="auth-error" role="alert">
+      <IconAlert width={16} height={16} aria-hidden="true" />
+      <span>{children}</span>
+    </p>
+  );
+}
+
 export function LoginPage() {
-  const { ready, session, signIn, requestPasswordReset } = useAuth();
-  const navigate = useNavigate();
+  const { ready, session, profile, profileStatus, signIn, requestPasswordReset } = useAuth();
   const location = useLocation();
   const [mode, setMode] = useState('signin'); // signin | forgot | sent
   const [email, setEmail] = useState('');
@@ -31,10 +43,18 @@ export function LoginPage() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
+  // ?next=dashboard lives in the address, so it survives a failed attempt and "Forgot password?"
+  const next = readNext(location.search);
   const from = typeof location.state?.from === 'string' ? location.state.from : '/';
 
-  // Already signed in (and not in the middle of signing in): go straight in.
-  if (ready && session && !busy) return <Navigate to={from} replace />;
+  // Signed in (already, or just now): wait for the profile, then go where this person belongs.
+  const signedIn = ready && session && !busy;
+  if (signedIn && profileStatus === 'ready') {
+    const dest = destinationAfterSignIn(profile, { next, from });
+    return dest.dashboard ? <GoToDashboard /> : <Navigate to={dest.path} replace />;
+  }
+  if (signedIn && profileStatus === 'error') return <Navigate to={from} replace />; // "Try again" lives there
+  const waiting = busy || Boolean(ready && session); // signing in, or the profile is on its way
 
   async function onSignIn(e) {
     e.preventDefault();
@@ -45,12 +65,8 @@ export function LoginPage() {
     }
     setBusy(true);
     const result = await signIn(email, password);
-    if (result.error) {
-      setError(result.error);
-      setBusy(false);
-      return;
-    }
-    navigate(from, { replace: true });
+    if (result.error) setError(result.error);
+    setBusy(false); // on success the profile loads, then the check above sends you on
   }
 
   async function onForgot(e) {
@@ -67,17 +83,18 @@ export function LoginPage() {
     else setMode('sent');
   }
 
-  const switchMode = (next) => {
+  const switchMode = (nextMode) => {
     setError(null);
-    setMode(next);
+    setMode(nextMode);
   };
 
   return (
     <AuthLayout>
       {mode === 'signin' && (
-        <form className="auth-form" onSubmit={onSignIn} noValidate>
-          <h1 className="auth-title">Sign in to the tracker</h1>
-          <div className="uline">
+        <form className="auth-form" onSubmit={onSignIn} noValidate aria-busy={waiting}>
+          <h1 className="auth-title">Welcome back</h1>
+          <p className="auth-text">One sign-in for the Beyondcy Tracker and the Beyond{' '}360°{' '}Dashboard.</p>
+          <div className="field-box">
             <label htmlFor="email">Email</label>
             <input
               id="email"
@@ -90,9 +107,9 @@ export function LoginPage() {
               autoFocus
             />
           </div>
-          <div className="uline">
+          <div className="field-box">
             <label htmlFor="password">Password</label>
-            <div className="uline-row">
+            <div className="field-box-row">
               <input
                 id="password"
                 type={showPassword ? 'text' : 'password'}
@@ -103,25 +120,22 @@ export function LoginPage() {
               />
               <button
                 type="button"
-                className="uline-toggle"
+                className="field-box-toggle"
                 onClick={() => setShowPassword((s) => !s)}
                 aria-pressed={showPassword}
+                aria-controls="password"
               >
                 {showPassword ? 'Hide' : 'Show'}
               </button>
             </div>
           </div>
-          {error && (
-            <p className="auth-error" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="auth-actions">
+          {error && <AuthError>{error}</AuthError>}
+          <button type="submit" className="btn btn-primary auth-submit" disabled={waiting}>
+            {waiting ? 'Signing in…' : 'Sign in'}
+          </button>
+          <div className="auth-links">
             <button type="button" className="link-btn auth-link" onClick={() => switchMode('forgot')}>
               Forgot password?
-            </button>
-            <button type="submit" className="btn btn-primary auth-submit" disabled={busy}>
-              {busy ? 'Signing in…' : 'Sign in'}
             </button>
           </div>
         </form>
@@ -131,7 +145,7 @@ export function LoginPage() {
         <form className="auth-form" onSubmit={onForgot} noValidate>
           <h1 className="auth-title">Reset your password</h1>
           <p className="auth-text">Enter the email you sign in with. We'll send a link to set a new password.</p>
-          <div className="uline">
+          <div className="field-box">
             <label htmlFor="reset-email">Email</label>
             <input
               id="reset-email"
@@ -144,17 +158,13 @@ export function LoginPage() {
               autoFocus
             />
           </div>
-          {error && (
-            <p className="auth-error" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="auth-actions">
+          {error && <AuthError>{error}</AuthError>}
+          <button type="submit" className="btn btn-primary auth-submit" disabled={busy}>
+            {busy ? 'Sending…' : 'Send reset link'}
+          </button>
+          <div className="auth-links">
             <button type="button" className="link-btn auth-link" onClick={() => switchMode('signin')}>
               Back to sign in
-            </button>
-            <button type="submit" className="btn btn-primary auth-submit" disabled={busy}>
-              {busy ? 'Sending…' : 'Send reset link'}
             </button>
           </div>
         </form>
@@ -167,7 +177,7 @@ export function LoginPage() {
             If an account exists for <strong>{email.trim()}</strong>, a reset link is on its way. Open it in this
             browser, on this device.
           </p>
-          <div className="auth-actions">
+          <div className="auth-links">
             <button type="button" className="link-btn auth-link" onClick={() => switchMode('signin')}>
               Back to sign in
             </button>

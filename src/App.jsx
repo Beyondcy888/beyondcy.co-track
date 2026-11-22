@@ -5,6 +5,7 @@ import { useAuth } from './auth/AuthContext.js';
 import { LoginPage } from './auth/LoginPage.jsx';
 import { ResetPasswordPage } from './auth/ResetPasswordPage.jsx';
 import { FullScreenLoading, RequireAdmin, RequireAuth } from './auth/guards.jsx';
+import { StakeholderGate } from './auth/routing.jsx';
 import { ApiContext } from './data/ApiContext.js';
 import { supabaseApi } from './data/api.js';
 import { AppDataProvider, useAppData } from './data/AppDataProvider.jsx';
@@ -82,14 +83,18 @@ function NotFound() {
 
 // Maintenance (update v4, file 10) is read before routing: the gate shows the maintenance page
 // on every route while Tracker maintenance is on (except for the Admin Beyondcy account).
+// Above it (update v5, file 03), a signed-in Stakeholder is sent to the Dashboard before any
+// tracker data loads, also during Tracker maintenance.
 // It lives here, in the shared path, so the dev mock gets it too.
 export function AppRoutes() {
   return (
-    <MaintenanceProvider>
-      <MaintenanceGate>
-        <RoutesInner />
-      </MaintenanceGate>
-    </MaintenanceProvider>
+    <StakeholderGate>
+      <MaintenanceProvider>
+        <MaintenanceGate>
+          <RoutesInner />
+        </MaintenanceGate>
+      </MaintenanceProvider>
+    </StakeholderGate>
   );
 }
 

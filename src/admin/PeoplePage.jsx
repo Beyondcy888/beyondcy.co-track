@@ -5,6 +5,7 @@ import { useApi } from '../data/ApiContext.js';
 import { useAppData } from '../data/AppDataProvider.jsx';
 import { PageHeader } from '../layout/PageHeader.jsx';
 import { friendlyError } from '../lib/errors.js';
+import { isTrackerRole, STAKEHOLDER } from '../lib/roles.js';
 import { AvatarEditor } from '../people/AvatarEditor.jsx';
 import { FadeIn, SkeletonBlock, SkeletonCircle, SkeletonLine, SkeletonRegion } from '../components/skeleton/Skeleton.jsx';
 import { useConfirm } from '../ui/Confirm.jsx';
@@ -163,8 +164,17 @@ export function PeoplePage() {
     }
     const sortPeople = (list) =>
       [...list].sort((a, b) => Number(b.is_active) - Number(a.is_active) || a.display_name.localeCompare(b.display_name));
+    const group = (role, name = role.name) => ({ key: role.id, role, name, people: sortPeople(byRole.get(role.id) ?? []) });
+    // v5: Admin · each tracker · Stakeholders · (any other role) · No role
+    const admins = roles.filter((r) => r.is_admin);
+    const trackers = roles.filter(isTrackerRole);
+    const stakeholders = roles.filter((r) => r.id === STAKEHOLDER);
+    const others = roles.filter((r) => !admins.includes(r) && !trackers.includes(r) && !stakeholders.includes(r));
     return [
-      ...roles.map((role) => ({ key: role.id, role, name: role.name, people: sortPeople(byRole.get(role.id) ?? []) })),
+      ...admins.map((r) => group(r)),
+      ...trackers.map((r) => group(r)),
+      ...stakeholders.map((r) => group(r, 'Stakeholders')),
+      ...others.map((r) => group(r)),
       { key: NO_ROLE, role: null, name: 'No role', people: sortPeople(byRole.get(NO_ROLE) ?? []) },
     ];
   }, [people, roles]);
@@ -183,6 +193,10 @@ export function PeoplePage() {
         <p className="dim">
           New accounts are created in the Supabase dashboard (Authentication → Users → Add user). They appear under No
           role until you give them one. Every change here is recorded in Activity Logs.
+        </p>
+        <p className="dim">
+          The Stakeholder role is for clients: they sign in to the Beyond 360° Dashboard (all brands, read-only) and never
+          see the tracker.
         </p>
       </div>
 
@@ -216,7 +230,11 @@ export function PeoplePage() {
                   </p>
                 </header>
                 {group.people.length === 0 ? (
-                  <p className="pg-empty">Nobody in this tracker yet. Give someone this role below.</p>
+                  <p className="pg-empty">
+                    {group.key === STAKEHOLDER
+                      ? 'No stakeholders yet. Give someone the Stakeholder role below: they sign in to the Beyond 360° Dashboard.'
+                      : 'Nobody in this tracker yet. Give someone this role below.'}
+                  </p>
                 ) : (
                   <div className="table-wrap people-wrap">
                     <table className="table people-table">

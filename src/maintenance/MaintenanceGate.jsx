@@ -1,8 +1,9 @@
 // Tracker maintenance in force (update v4, file 10 §2). Sits around every route.
 //   - before the first read of site_maintenance: the app's skeleton (no flash of the app)
 //   - Tracker maintenance active and not exempt → the maintenance page on every route
-//       signed out: with a quiet "Sign in"; the login page opens only from that link (so
-//       Admin Beyondcy can get in); everyone else stays on the page
+//       signed out: with a quiet "Sign in" to the login page, which stays open (v5: it is also
+//       the Dashboard's login); after signing in, Admin Beyondcy gets in, stakeholders go to the
+//       Dashboard, everyone else is back on this page
 //       signed in: the page, without signing out; the session stays for when it reopens
 //   - switching over while the app is open: save the field being typed (blur), close dialogs,
 //     then swap the app for the page (unmounting saves the rest); the database still accepts
@@ -18,7 +19,10 @@ import { AppSkeleton } from '../components/skeleton/PageSkeletons.jsx';
 import { isActive, LOCAL_BYPASS, useMaintenance } from './MaintenanceProvider.jsx';
 import { MaintenanceScreen } from './MaintenanceScreen.jsx';
 
-const ALWAYS_OPEN = ['/maintenance-preview', '/reset-password'];
+// v5 (file 03): the login page stays reachable during maintenance too. It is the only login
+// for the Tracker AND the Dashboard (stakeholders must still reach the dashboard), and after
+// signing in it sends everyone else to a tracker page, where this gate shows the maintenance page.
+const ALWAYS_OPEN = ['/maintenance-preview', '/reset-password', '/login'];
 const SWITCH_MS = 350;
 const BACK_MS = 1600;
 const FINISHING_RECHECK = 15000;
@@ -54,7 +58,6 @@ export function MaintenanceGate({ children }) {
   const locked = active && !exempt && !LOCAL_BYPASS;
   const path = location.pathname;
   const alwaysOpen = ALWAYS_OPEN.includes(path);
-  const loginOpen = path === '/login' && !m.signedIn && location.state?.maintenanceSignIn === true;
 
   // a clock while it's on, so the end time passing is noticed
   useEffect(() => {
@@ -137,7 +140,6 @@ export function MaintenanceGate({ children }) {
   // person the signed-out page (with "Sign in") for a moment
   if (!m.loaded || !authReady) return <AppSkeleton label="Loading" />;
   if (alwaysOpen) return app();
-  if (locked && loginOpen) return app(); // the login page, opened from the page's "Sign in"
   if (locked && checkingExempt) return <AppSkeleton label="Checking access" />;
   if (phase === 'switching') return children; // a moment to save what's being typed
   if (phase) return screen(phase);

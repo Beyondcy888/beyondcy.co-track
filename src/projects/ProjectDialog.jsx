@@ -10,8 +10,9 @@ import { projectError, useProjects } from './ProjectsProvider.jsx';
 import { PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, validateProject } from './projectText.js';
 
 /**
- * Assign staff: photo + display name, grouped by tracker ("Behomy: Arum, Ilyas, Anne"),
- * with search. Only active staff can be assigned (not Admin; they must have a tracker).
+ * Assign people: photo + display name, Admins first (v5), then grouped by tracker
+ * ("Behomy: Arum, Ilyas, Anne"), with search. Only active staff and admins can be assigned
+ * (never stakeholders or people without a role; the database refuses them too).
  * Someone already assigned who has since left stays listed, so they can be removed.
  */
 function AssigneePicker({ value, onChange, invalid, describedBy }) {
@@ -23,21 +24,29 @@ function AssigneePicker({ value, onChange, invalid, describedBy }) {
   const groups = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
     const match = (p) => !q || p.display_name.toLocaleLowerCase().includes(q) || (app.rolesById[p.role_id]?.name ?? '').toLocaleLowerCase().includes(q);
-    const assignable = app.people.filter((p) => p.is_active && p.role_id && !app.rolesById[p.role_id]?.is_admin);
-    const byTracker = app.trackers
-      .map((role) => ({
+    // active staff and active admins (v5); never stakeholders or people without a role
+    const assignable = app.people.filter((p) => app.canBeAssigned(p));
+    const byName = (a, b) => a.display_name.localeCompare(b.display_name);
+    const admins = {
+      key: '__admins',
+      label: 'Admins',
+      people: assignable.filter((p) => app.rolesById[p.role_id]?.is_admin && match(p)).sort(byName),
+    };
+    const byTracker = [
+      admins,
+      ...app.trackers.map((role) => ({
         key: role.id,
         label: role.name,
-        people: assignable.filter((p) => p.role_id === role.id && match(p)).sort((a, b) => a.display_name.localeCompare(b.display_name)),
-      }))
-      .filter((g) => g.people.length);
+        people: assignable.filter((p) => p.role_id === role.id && match(p)).sort(byName),
+      })),
+    ].filter((g) => g.people.length);
     const gone = value
       .filter((pid) => !assignable.some((p) => p.id === pid))
       .map((pid) => app.peopleById[pid] ?? { id: pid, display_name: 'Former member' })
       .filter((p) => !q || p.display_name.toLocaleLowerCase().includes(q));
     if (gone.length) byTracker.push({ key: '__gone', label: 'No longer active', people: gone, gone: true });
     return byTracker;
-  }, [app.people, app.trackers, app.rolesById, app.peopleById, query, value]);
+  }, [app, query, value]);
 
   const toggle = (pid) => onChange(selected.has(pid) ? value.filter((x) => x !== pid) : [...value, pid]);
   const setGroup = (people, on) => {

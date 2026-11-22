@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useApi } from './ApiContext.js';
 import { friendlyError } from '../lib/errors.js';
+import { canBeAssigned, isStaff, isTrackerRole } from '../lib/roles.js';
 
 const AppDataContext = createContext(null);
 const EMPTY = [];
@@ -137,7 +138,8 @@ export function AppDataProvider({ children }) {
       (pillarsByBrand[p.brand_id] ??= []).push(p.name);
     }
     const peopleById = Object.fromEntries(state.people.map((p) => [p.id, p]));
-    const trackers = state.roles.filter((r) => !r.is_admin).sort((a, b) => a.sort_order - b.sort_order);
+    // tracker roles only: the Stakeholder role (no layout, v5) is never a tracker
+    const trackers = state.roles.filter(isTrackerRole).sort((a, b) => a.sort_order - b.sort_order);
     // brand id → the tracker (role) it belongs to
     const roleOfBrand = Object.fromEntries(state.roleBrands.map((rb) => [rb.brand_id, rb.role_id]));
     return {
@@ -148,6 +150,10 @@ export function AppDataProvider({ children }) {
       pillarsByBrand,
       peopleById,
       trackers,
+      /** staff in a tracker role (never admins, stakeholders or people without a role) */
+      isStaff: (person) => isStaff(person, rolesById),
+      /** who may be assigned to a project: active staff and active admins (v5) */
+      canBeAssigned: (person) => canBeAssigned(person, rolesById),
       roleOfBrand,
       photoUrls,
       reload: load,

@@ -8,7 +8,8 @@ import { trackerPages } from './nav.js';
 import { useSidebar } from './sidebarState.js';
 import { AvatarEditor } from '../people/AvatarEditor.jsx';
 import { Logo, LogoMark } from '../ui/bits.jsx';
-import { IconActivity, IconFlag, IconGrid, IconLayers, IconLogOut, IconMenu, IconPanel, IconTarget, IconUser, IconUsers, IconWrench, IconX } from '../ui/icons.jsx';
+import { IconActivity, IconExternal, IconFlag, IconGrid, IconLayers, IconLogOut, IconMenu, IconPanel, IconTarget, IconUser, IconUsers, IconWrench, IconX } from '../ui/icons.jsx';
+import { siteLink } from '../siteLinks.js';
 
 function NavIcon({ icon, initial }) {
   if (icon === 'master') return <IconLayers />;
@@ -190,6 +191,16 @@ export function Sidebar() {
               <NavItem to="/admin/people" label="People" icon="people" />
               {/* only the Admin Beyondcy account (update v4, file 10) */}
               {maintenance.exempt === true && <NavItem to="/admin/maintenance" label="Maintenance" icon="wrench" />}
+              {/* update v5 (file 04 §3): the Beyond 360° Dashboard, in a new tab */}
+              <a href={siteLink('dash')} target="_blank" rel="noopener noreferrer" className="nav-item nav-external" title="Open Dashboard (new tab)">
+                <span className="nav-icon" aria-hidden="true">
+                  <IconExternal />
+                </span>
+                <span className="nav-label">
+                  Open Dashboard <span aria-hidden="true">↗</span>
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </span>
+              </a>
             </>
           ) : (
             <>

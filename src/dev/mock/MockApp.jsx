@@ -1,5 +1,5 @@
 // DEV ONLY: `npm run mock` → the real UI on fake data, no Supabase.
-// Pick who you are with ?as=admin|admin2|excel|dika|zaki|arum|ilyas|anne|rina|bagas|out
+// Pick who you are with ?as=admin|admin2|excel|dika|zaki|arum|ilyas|anne|rina|bagas|client|out
 // (remembered for the tab). ?bar=0 hides the persona bar (for clean screenshots).
 // "admin" is Admin Beyondcy (maintenance-exempt); "admin2" is a second Admin who is locked out.
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -22,6 +22,7 @@ const PERSONAS = {
   anne: 'u-anne',
   rina: 'u-rina',
   bagas: 'u-bagas',
+  client: 'u-client', // a Stakeholder (v5): the tracker sends them to the dashboard
   out: null,
 };
 

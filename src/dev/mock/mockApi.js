@@ -283,7 +283,8 @@ export function createMockApi(store, personaRef) {
       for (const pid of profileIds) {
         const person = store.people.find((p) => p.id === pid);
         const role = store.roles.find((r) => r.id === person?.role_id);
-        if (!person?.is_active || !role || role.is_admin) return fail('Only active staff members can be assigned to a project.');
+        // v5 (10_update_v5.sql): staff AND admins can be assigned; stakeholders and no-role accounts can't
+        if (!person?.is_active || !role || role.id === 'stakeholder') return fail('Only active staff members and admins can be assigned to a project.');
       }
       const added = [];
       for (const pid of profileIds) {
