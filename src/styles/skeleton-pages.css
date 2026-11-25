@@ -21,13 +21,16 @@
 
 .sk-headline {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+  min-width: 0;
 }
 
 .sk-legend {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
-  min-width: 200px;
+  min-width: min(200px, 100%);
 }
 
 .sk-reminder {
@@ -213,11 +216,6 @@
   gap: 8px;
 }
 
-.sk-auth .sk-shapes {
-  display: grid;
-  gap: 14px;
-}
-
 /* the app shell before the person and the setup data are known */
 .sk-app {
   display: grid;
@@ -245,9 +243,12 @@
   margin-top: auto;
 }
 
+/* one column that can never grow past the screen (an "auto" column grew to fit its widest shape) */
 .sk-app-main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
+  min-width: 0;
   gap: 26px;
   margin: 8px;
   padding: 20px var(--pad-x);
@@ -261,6 +262,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  min-width: 0;
 }
 
 @media (max-width: 1100px) {
@@ -278,8 +280,67 @@
 }
 
 @media (max-width: 720px) {
+  /* the real boxes are 2 × 2 on a phone */
   .sk-boxes {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sk-box {
+    min-height: 118px;
+    padding: 12px;
+    gap: 9px;
+  }
+
+  .sk-app-main {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  /* the table skeleton stands in for a list of cards */
+  .sk-table-section .toolbar {
+    flex-wrap: wrap;
+  }
+
+  .sk-tr.sk-th {
+    display: none;
+  }
+
+  .sk-table {
+    min-width: 0 !important;
+  }
+
+  .sk-tr {
+    margin-bottom: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-panel);
+  }
+
+  .sk-td:nth-child(n + 3) {
+    display: none;
+  }
+
+  .sk-td {
+    flex: 1 1 0;
+    width: auto !important;
+    min-width: 0;
+  }
+
+  .sk-lane {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .sk-tabs {
+    overflow: hidden;
+  }
+
+  .sk-dash-row {
+    grid-template-columns: 1.4fr repeat(2, 1fr);
+  }
+
+  .sk-dash-row > :nth-child(n + 4) {
+    display: none;
   }
 
   .sk-legend,

@@ -8,6 +8,7 @@
 //   quote: a revision note, a comment, a target note
 //   details: [{ label, old?, new?, value?, kind?: 'text' | 'links' | 'pictures' }]
 import { FIELD_LABELS, STATUS_LABELS, TYPE_LABELS, joinWords } from '../lib/fields.js';
+import { nudgeAboutText } from '../lib/control.js';
 import { formatValue, itemChangeText, preview } from '../lib/history.js';
 import { formatDate } from '../lib/time.js';
 
@@ -31,7 +32,7 @@ export function categoryOf(entry) {
 
 /** Which "type" an entry is, for the optional Created / Edited / Deleted filter. */
 export function kindOf(action = '') {
-  if (/_(created|set|added|started)$/.test(action)) return 'created';
+  if (/_(created|set|added|started|sent)$/.test(action)) return 'created';
   if (/_(deleted|removed)$/.test(action)) return 'deleted';
   return 'edited';
 }
@@ -140,6 +141,16 @@ export function describeLogEntry(entry, ctx = {}) {
       return { ...base, parts: [T('commented on '), item], quote: preview(c.body, 300) };
     case 'comment_deleted':
       return { ...base, parts: [T('deleted a comment on '), item], quote: preview(c.body, 300) };
+
+    // ---------------------------------------------------------------- nudges (update v6, file 01)
+    case 'nudge_sent': {
+      const person = c.recipient_name || (c.recipient_id ? ctx.personName?.(c.recipient_id) : null) || 'the PIC';
+      return {
+        ...base,
+        parts: [T('nudged '), S(person), T(' about '), item, T(` · ${nudgeAboutText(c.reason, Number(c.overdue_days) || 0)}`)],
+        quote: c.note ? preview(c.note, 300) : null,
+      };
+    }
 
     // ---------------------------------------------------------------- targets
     case 'target_set':

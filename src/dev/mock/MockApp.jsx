@@ -79,21 +79,12 @@ export function MockApp() {
       profile: person ? { id: person.id, display_name: person.display_name, role_id: person.role_id, is_active: person.is_active, role } : null,
       profileStatus: person ? 'ready' : 'idle',
       profileError: null,
-      async signIn(email) {
-        const found = store.people.find((p) => p.email === email.trim().toLowerCase());
-        if (!found) return { error: 'Email or password is incorrect.' };
-        if (!found.is_active) return { error: 'Your account is inactive. Ask Admin Beyondcy.' };
-        const key = Object.keys(PERSONAS).find((k) => PERSONAS[k] === found.id);
-        write('mock-as', key);
-        setPersona(key);
-        return { error: null };
-      },
+      leaving: false,
+      // the live tracker goes to the login page in the portfolio; the mock just becomes "signed out"
       async signOut() {
         write('mock-as', 'out');
         setPersona('out');
       },
-      requestPasswordReset: async () => ({ error: null }),
-      updatePassword: async () => ({ error: null }),
       reloadProfile: () => setVersion((v) => v + 1),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps

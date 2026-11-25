@@ -322,6 +322,33 @@ export function personLanes({ items, people, targets, month, today }) {
   }));
 }
 
+/**
+ * One brand of a team tracker (a Behomy brand page, update v6 file 02): one lane per person who
+ * has a target for the brand that month, or content for it dated in that month.
+ * `items` and `targets` are the brand's.
+ */
+export function brandPeopleLanes({ items, people, targets, month, today }) {
+  const rows = targetsForMonth(targets, month);
+  const byId = new Map(people.map((p) => [p.id, p]));
+  const monthPics = new Set(items.filter((i) => i.pic_id && isInMonth(i.publish_date, month)).map((i) => i.pic_id));
+  const wanted = new Set([...rows.filter((r) => r.target_reels + r.target_feed > 0).map((r) => r.profile_id), ...monthPics]);
+  const name = (id) => byId.get(id)?.display_name ?? 'Former member';
+  return [...wanted]
+    .sort((a, b) => name(a).localeCompare(name(b)))
+    .map((id) => ({
+      key: id,
+      kind: 'person',
+      label: name(id),
+      profileId: id,
+      ...groupStats({
+        items: items.filter((i) => i.pic_id === id),
+        targetRows: rows.filter((r) => r.profile_id === id),
+        month,
+        today,
+      }),
+    }));
+}
+
 /** Behomy My work: one lane per brand where I have a target or uploads this month. */
 export function myBrandLanes({ items, brands, targets, me, month, today }) {
   const rows = targetsForMonth(targets, month).filter((r) => r.profile_id === me);
@@ -369,7 +396,8 @@ export function brandSplit({ items, brands, targets, month }) {
  * `items` are the page's items (already filtered by the view); `allItems` the tracker's.
  */
 export function pageStats({ view, items, allItems, targets, me, month, today }) {
-  if (view.lanes === 'brands') {
+  // the page's brands: every PIC's items and targets for them (a Behomy brand page too, v6)
+  if (view.lanes === 'brands' || view.lanes === 'brandPeople') {
     const brandIds = new Set(view.laneBrands.map((b) => b.id));
     return groupStats({ items, targetRows: targets.filter((r) => brandIds.has(r.brand_id)), month, today });
   }

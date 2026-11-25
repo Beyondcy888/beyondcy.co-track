@@ -222,6 +222,13 @@ export const IconDatabase = make(
 export const IconActivity = make(<path d="M3.5 12h3.5l2.5-6.5 5 13 2.5-6.5h3.5" />);
 /** Maintenance. */
 export const IconWrench = make(<path d="M14.6 6.2a4 4 0 0 0 5 5L17.4 13.4l-1.9-.4-6.9 6.9a2 2 0 0 1-2.8-2.8l6.9-6.9-.4-1.9z" />);
+/** Content Control: a tray with something waiting in it. */
+export const IconInbox = make(
+  <>
+    <path d="M4.5 13.5 7 5.5h10l2.5 8v4a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z" />
+    <path d="M4.5 13.5h4.2a3.3 3.3 0 0 0 6.6 0h4.2" />
+  </>,
+);
 /** Notifications. */
 export const IconBell = make(
   <>

@@ -2,10 +2,8 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './auth/AuthProvider.jsx';
 import { useAuth } from './auth/AuthContext.js';
-import { LoginPage } from './auth/LoginPage.jsx';
-import { ResetPasswordPage } from './auth/ResetPasswordPage.jsx';
 import { FullScreenLoading, RequireAdmin, RequireAuth } from './auth/guards.jsx';
-import { StakeholderGate } from './auth/routing.jsx';
+import { OldAuthPage, StakeholderGate } from './auth/routing.jsx';
 import { ApiContext } from './data/ApiContext.js';
 import { supabaseApi } from './data/api.js';
 import { AppDataProvider, useAppData } from './data/AppDataProvider.jsx';
@@ -17,6 +15,7 @@ import { TargetsPage } from './admin/TargetsPage.jsx';
 import { ProjectsPage } from './projects/ProjectsPage.jsx';
 import { ProjectsProvider } from './projects/ProjectsProvider.jsx';
 import { ActivityPage } from './activity/ActivityPage.jsx';
+import { ContentControlPage } from './control/ContentControlPage.jsx';
 import { MaintenanceProvider } from './maintenance/MaintenanceProvider.jsx';
 import { MaintenanceGate } from './maintenance/MaintenanceGate.jsx';
 import { MaintenanceAdminPage, MaintenancePreview, RequireExempt } from './maintenance/MaintenanceAdminPage.jsx';
@@ -101,8 +100,9 @@ export function AppRoutes() {
 function RoutesInner() {
   return (
     <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      {/* update v6 (file 05): the login page lives in the portfolio; these old addresses redirect */}
+      <Route path="/login" element={<OldAuthPage page="login" />} />
+      <Route path="/reset-password" element={<OldAuthPage page="reset-password" />} />
       <Route path="/maintenance-preview" element={<MaintenancePreview />} />
       {DevCheck && (
         <Route
@@ -117,6 +117,14 @@ function RoutesInner() {
       <Route element={<RequireAuth />}>
         <Route element={<SignedInLayout />}>
           <Route index element={<Home />} />
+          <Route
+            path="admin/content-control"
+            element={
+              <RequireAdmin>
+                <ContentControlPage />
+              </RequireAdmin>
+            }
+          />
           <Route
             path="admin/targets"
             element={

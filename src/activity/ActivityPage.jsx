@@ -18,7 +18,7 @@ import { Avatar } from '../people/Avatar.jsx';
 import { FadeIn, SkeletonCircle, SkeletonLine, SkeletonRegion } from '../components/skeleton/Skeleton.jsx';
 import { DrawerSkeleton } from '../components/skeleton/PageSkeletons.jsx';
 import { RelativeTime } from '../ui/bits.jsx';
-import { IconClock, IconDatabase, IconRefresh, IconSearch, IconWrench } from '../ui/icons.jsx';
+import { IconBell, IconClock, IconDatabase, IconRefresh, IconSearch, IconWrench } from '../ui/icons.jsx';
 import { describeLogEntry, kindOf } from './describe.js';
 
 const PAGE = 100;
@@ -242,7 +242,7 @@ export function ActivityPage() {
   const today = useToday();
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState(''); // debounced
-  const [filter, setFilter] = useState(''); // '' · a brand id · 'project' · 'people' · 'maintenance'
+  const [filter, setFilter] = useState(''); // '' · a brand id · 'nudge' · 'project' · 'people' · 'maintenance'
   const [kind, setKind] = useState('');
   const [rows, setRows] = useState(null);
   const [error, setError] = useState(null);
@@ -262,7 +262,7 @@ export function ActivityPage() {
 
   const brands = useMemo(() => orderBrands(app.brands), [app.brands]);
   const params = useMemo(() => {
-    const isBrand = filter && !['project', 'people', 'maintenance'].includes(filter);
+    const isBrand = filter && !['nudge', 'project', 'people', 'maintenance'].includes(filter);
     return { query: search || null, brand: isBrand ? filter : null, category: isBrand ? null : filter || null };
   }, [filter, search]);
 
@@ -346,7 +346,7 @@ export function ActivityPage() {
     return groups;
   }, [shown]);
 
-  const filterName = filter === 'project' ? 'Projects' : filter === 'people' ? 'People' : filter === 'maintenance' ? 'Maintenance' : app.brandsById[filter]?.name;
+  const filterName = { nudge: 'Nudge', project: 'Projects', people: 'People', maintenance: 'Maintenance' }[filter] ?? app.brandsById[filter]?.name;
   let empty = null;
   if (rows && !shown.length) {
     if (search) empty = `No activity matches "${search}"${filterName ? ` in ${filterName}` : ''}.`;
@@ -391,6 +391,7 @@ export function ActivityPage() {
           return chip(b.id, b.name, style.logo ? <img src={`${BASE}${style.logo}`} alt="" className="al-chip-logo" /> : null);
         })}
         <span className="al-chip-sep" aria-hidden="true" />
+        {chip('nudge', 'Nudge', <IconBell width={13} height={13} />)}
         {chip('project', 'Projects')}
         {chip('people', 'People')}
         {chip('maintenance', 'Maintenance', <IconWrench width={13} height={13} />)}

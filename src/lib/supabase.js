@@ -13,7 +13,9 @@ export const supabase = createClient(url, key, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
-    detectSessionInUrl: true, // needed for the password-reset link
+    // update v6 (file 05): sign-in and password-reset links are handled by the login page in the
+    // portfolio. The tracker must not read (and use up) a reset code on its own old address.
+    detectSessionInUrl: false,
     flowType: 'pkce',
   },
 });

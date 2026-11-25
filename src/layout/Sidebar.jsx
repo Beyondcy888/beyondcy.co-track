@@ -3,12 +3,13 @@ import { Link, NavLink, useLocation, useMatch } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.js';
 import { useAppData } from '../data/AppDataProvider.jsx';
 import { useMaintenance } from '../maintenance/MaintenanceProvider.jsx';
+import { useAttentionCount } from '../control/AttentionProvider.jsx';
 import { NotificationsSwitch } from '../push/NotificationsSwitch.jsx';
 import { trackerPages } from './nav.js';
 import { useSidebar } from './sidebarState.js';
 import { AvatarEditor } from '../people/AvatarEditor.jsx';
 import { Logo, LogoMark } from '../ui/bits.jsx';
-import { IconActivity, IconExternal, IconFlag, IconGrid, IconLayers, IconLogOut, IconMenu, IconPanel, IconTarget, IconUser, IconUsers, IconWrench, IconX } from '../ui/icons.jsx';
+import { IconActivity, IconExternal, IconFlag, IconGrid, IconInbox, IconLayers, IconLogOut, IconMenu, IconPanel, IconTarget, IconUser, IconUsers, IconWrench, IconX } from '../ui/icons.jsx';
 import { siteLink } from '../siteLinks.js';
 
 function NavIcon({ icon, initial }) {
@@ -20,16 +21,24 @@ function NavIcon({ icon, initial }) {
   if (icon === 'flag') return <IconFlag />;
   if (icon === 'activity') return <IconActivity />;
   if (icon === 'wrench') return <IconWrench />;
+  if (icon === 'inbox') return <IconInbox />;
   return <span className="nav-initial">{initial}</span>;
 }
 
-function NavItem({ to, end, label, icon, initial, className = '' }) {
+/** `badge`: a small count after the label (Content Control: overdue + waiting for review). */
+function NavItem({ to, end, label, icon, initial, className = '', badge = null, badgeLabel = null }) {
   return (
-    <NavLink to={to} end={end} className={`nav-item ${className}`} title={label}>
+    <NavLink to={to} end={end} className={`nav-item ${className}`} title={badgeLabel ? `${label}: ${badgeLabel}` : label}>
       <span className="nav-icon" aria-hidden="true">
         <NavIcon icon={icon} initial={initial} />
       </span>
       <span className="nav-label">{label}</span>
+      {badge != null && (
+        <span className="nav-badge">
+          <span aria-hidden="true">{badge > 99 ? '99+' : badge}</span>
+          <span className="sr-only"> ({badgeLabel})</span>
+        </span>
+      )}
     </NavLink>
   );
 }
@@ -55,7 +64,7 @@ export function SidebarReveal() {
         <span className="sr-only">Show sidebar</span>
       </button>
       <Link to="/" className="page-reveal-mark">
-        <LogoMark height={22} />
+        <LogoMark height={26} />
       </Link>
     </div>
   );
@@ -66,6 +75,7 @@ export function Sidebar() {
   const app = useAppData();
   const sb = useSidebar();
   const maintenance = useMaintenance();
+  const attention = useAttentionCount();
   const location = useLocation();
   const match = useMatch('/t/:roleId/*');
 
@@ -82,21 +92,24 @@ export function Sidebar() {
 
   return (
     <>
+      {/* phones (update v6, file 03): one compact bar: menu button, app icon, then the page's
+          title and the small date/time widget (PageHeader puts those two into the slot) */}
       <div className="topbar">
-        <Link to="/" className="topbar-mark">
-          <LogoMark height={26} />
-        </Link>
         <button
           type="button"
-          className="icon-btn"
+          className="icon-btn topbar-menu"
           data-sidebar-toggle="outside"
           aria-expanded={sb.drawer}
           aria-controls="sidebar"
           onClick={(e) => sb.openDrawer(!sb.drawer, { keyboard: e.detail === 0 })}
         >
-          <IconMenu width={20} height={20} />
+          <IconMenu width={22} height={22} />
           <span className="sr-only">Open menu</span>
         </button>
+        <Link to="/" className="topbar-mark">
+          <LogoMark height={28} />
+        </Link>
+        <div id="topbar-slot" className="topbar-slot" />
       </div>
 
       <aside
@@ -112,8 +125,8 @@ export function Sidebar() {
       >
         <div className="sidebar-head">
           <Link to="/" className="sidebar-mark">
-            <Logo height={26} className="sidebar-logo" />
-            <LogoMark height={26} className="sidebar-logo-mark" />
+            <Logo height={32} className="sidebar-logo" />
+            <LogoMark height={30} className="sidebar-logo-mark" />
           </Link>
           {sb.mobile ? (
             <button type="button" className="icon-btn sidebar-toggle" onClick={() => sb.openDrawer(false)}>
@@ -139,6 +152,14 @@ export function Sidebar() {
           {isAdmin ? (
             <>
               <NavItem to="/" end label="Dashboard" icon="grid" />
+              {/* update v6 (file 01): for daily use, so right under Dashboard */}
+              <NavItem
+                to="/admin/content-control"
+                label="Content Control"
+                icon="inbox"
+                badge={attention > 0 ? attention : null}
+                badgeLabel={attention > 0 ? `${attention} overdue or waiting for review` : null}
+              />
               <NavItem to="/admin/targets" label="Targets" icon="target" />
               <NavItem to="/admin/projects" label="Projects" icon="flag" />
               <NavItem to="/admin/activity" label="Activity Logs" icon="activity" />

@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
-import { friendlyError, loginError } from '../lib/errors.js';
+import { friendlyError } from '../lib/errors.js';
+import { loginLink, siteLink } from '../siteLinks.js';
 import { AuthContext } from './AuthContext.js';
 
 const PROFILE_SELECT = 'id, display_name, role_id, is_active, role:roles(id, name, is_admin, layout)';
-const INACTIVE = 'Your account is inactive. Ask Admin Beyondcy.';
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(undefined); // undefined = still checking
   const [profileState, setProfileState] = useState({ status: 'idle', profile: null, error: null });
+  const [leaving, setLeaving] = useState(false);
   const request = useRef(0);
 
   // 1. session: read once, then follow changes. Never call Supabase inside the
@@ -52,32 +53,13 @@ export function AuthProvider({ children }) {
     loadProfile(userId);
   }, [userId, loadProfile]);
 
-  const signIn = useCallback(async (email, password) => {
-    const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    if (error) return { error: loginError(error) };
-    const { data: me } = await supabase.from('profiles').select('is_active').eq('id', data.user.id).maybeSingle();
-    if (me && me.is_active === false) {
-      await supabase.auth.signOut({ scope: 'local' });
-      return { error: INACTIVE };
-    }
-    return { error: null };
-  }, []);
-
+  // Sign out → signed out of the Tracker and the Dashboard → the login page (in the portfolio),
+  // which comes back to the tracker's first page after the next sign-in (update v6, file 05).
   const signOut = useCallback(async () => {
+    setLeaving(true);
     await supabase.removeAllChannels();
     await supabase.auth.signOut({ scope: 'local' });
-  }, []);
-
-  const requestPasswordReset = useCallback(async (email) => {
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: `${window.location.origin}${import.meta.env.BASE_URL}reset-password`,
-    });
-    return { error: error ? loginError(error) : null };
-  }, []);
-
-  const updatePassword = useCallback(async (password) => {
-    const { error } = await supabase.auth.updateUser({ password });
-    return { error: error ? friendlyError(error) : null };
+    window.location.replace(loginLink(siteLink('track')));
   }, []);
 
   const reloadProfile = useCallback(() => {
@@ -92,13 +74,11 @@ export function AuthProvider({ children }) {
       profile: profileState.profile,
       profileStatus: profileState.status,
       profileError: profileState.error,
-      signIn,
+      leaving,
       signOut,
-      requestPasswordReset,
-      updatePassword,
       reloadProfile,
     }),
-    [session, profileState, signIn, signOut, requestPasswordReset, updatePassword, reloadProfile],
+    [session, profileState, leaving, signOut, reloadProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

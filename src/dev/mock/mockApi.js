@@ -1,6 +1,7 @@
 // DEV ONLY: the data API (same interface as data/api.js) over an in-memory store,
 // with the same access rules as the RLS policies and triggers, so every screen can be exercised.
-import { addLog, blankItem, computeItem, isAdminPerson, uid } from './store.js';
+import { addLog, blankItem, computeItem, isAdminPerson, sendNudge, uid } from './store.js';
+import { todayWIB } from '../../lib/time.js';
 
 const RLS = { message: 'new row violates row-level security policy for table "content_items"', code: '42501' };
 const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -154,6 +155,15 @@ export function createMockApi(store, personaRef) {
     emit('target', existing ? 'UPDATE' : 'INSERT', row);
     return { row };
   }
+
+  // ---------------------------------------------------------------- v6: nudges (11_update_v6.sql §2)
+  const nudgeSubs = new Set();
+  /** RLS: the recipient reads their own nudges, admins read all. */
+  const emitNudge = (event, row) =>
+    nudgeSubs.forEach((s) => {
+      if (s.recipientId ? row.recipient_id === s.recipientId : s.admin || row.recipient_id === s.me) s.fn(event, clone(row));
+    });
+  const canReadNudge = (n) => Boolean(me()) && !trackerLocked() && (isAdmin() || n.recipient_id === me().id);
 
   // ---------------------------------------------------------------- v4: per-person banners (user_banners)
   const bannerSubs = new Set();
@@ -322,6 +332,14 @@ export function createMockApi(store, personaRef) {
     listItems: (roleId) => ok(canAccess(roleId) ? store.items.filter((i) => i.role_id === roleId).map(withCount) : []),
     listItemsForMonth: (start, end) =>
       ok(store.items.filter((i) => canAccess(i.role_id) && inRange(i.publish_date, { start, end })).map(withCount)),
+    /** Content Control (v6): Done, Revision and overdue content, every tracker this person may read. */
+    listAttentionItems: (today = todayWIB()) =>
+      ok(
+        store.items
+          .filter((i) => canAccess(i.role_id))
+          .filter((i) => i.status === 'done' || i.status === 'revision' || (i.publish_date && i.publish_date < today && ['not_started', 'planned'].includes(i.status)))
+          .map(withCount),
+      ),
     listCommentCounts: (roleId, range) =>
       ok(
         store.items
@@ -539,6 +557,32 @@ export function createMockApi(store, personaRef) {
       return { data: clone(rows), error: null };
     },
 
+    // -------------------------------------------------------------- v6: nudges
+    async sendNudge(itemId, note = null) {
+      if (trackerLocked()) return fail("You don't have access to this tracker.");
+      const r = sendNudge(store, itemId, note, me());
+      if (r.error) return fail({ code: 'P0001', message: r.error });
+      emitNudge('INSERT', r.row);
+      return ok(r.row);
+    },
+    async markNudgeSeen(nudgeId) {
+      const n = store.nudges.find((x) => x.id === nudgeId && x.recipient_id === me()?.id && !x.seen_at);
+      if (n) {
+        n.seen_at = new Date().toISOString();
+        emitNudge('UPDATE', n);
+      }
+      return ok(null);
+    },
+    listUnseenNudges: (profileId) =>
+      ok(store.nudges.filter((n) => n.recipient_id === profileId && !n.seen_at && canReadNudge(n)).sort((a, b) => (a.created_at < b.created_at ? -1 : 1))),
+    listNudgesFor: (itemIds) =>
+      ok(store.nudges.filter((n) => itemIds.includes(n.item_id) && canReadNudge(n)).sort((a, b) => (a.created_at < b.created_at ? 1 : -1))),
+    subscribeNudges(recipientId, onChange) {
+      const s = { recipientId, fn: onChange, admin: isAdmin(), me: me()?.id ?? null };
+      nudgeSubs.add(s);
+      return () => nudgeSubs.delete(s);
+    },
+
     // -------------------------------------------------------------- v4: push notification subscriptions
     async savePushSubscription({ endpoint, p256dh, auth, userAgent }) {
       if (!me()) return fail('Sign in first.');
@@ -627,6 +671,21 @@ export function createMockApi(store, personaRef) {
   api.remoteEdit = (itemId, patch, personId = 'u-ilyas') => {
     const actor = store.people.find((p) => p.id === personId);
     return applyUpdate(itemId, patch, actor);
+  };
+  /** Admin Beyondcy nudges the PIC of an item "from another tab" (the popup appears at once). */
+  api.remoteNudge = (itemId, note = null, senderId = 'u-admin') => {
+    const r = sendNudge(store, itemId, note, store.people.find((p) => p.id === senderId));
+    if (r.row) emitNudge('INSERT', r.row);
+    return r;
+  };
+  /** The PIC presses "Got it" on their phone: admins see "Seen" appear. */
+  api.remoteSeen = (nudgeId) => {
+    const n = store.nudges.find((x) => x.id === nudgeId);
+    if (n && !n.seen_at) {
+      n.seen_at = new Date().toISOString();
+      emitNudge('UPDATE', n);
+    }
+    return n ?? null;
   };
   /** Someone else changes a project (e.g. an assigned staff member marks it done). */
   api.remoteProject = (projectId, patch, personId = 'u-dika') => {

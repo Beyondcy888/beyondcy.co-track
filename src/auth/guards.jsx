@@ -1,9 +1,10 @@
-import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Link, Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from './AuthContext.js';
 import { Logo } from '../ui/bits.jsx';
 import { AppSkeleton } from '../components/skeleton/PageSkeletons.jsx';
 import { homePathFor } from '../layout/nav.js';
 import { SidebarReveal } from '../layout/Sidebar.jsx';
+import { GoToLogin } from './routing.jsx';
 
 export const NO_TRACKER = "Your account doesn't have a tracker yet. Ask Admin Beyondcy.";
 export const INACTIVE = 'Your account is inactive. Ask Admin Beyondcy.';
@@ -19,7 +20,7 @@ export function BlockedScreen({ message, onRetry }) {
   return (
     <div className="center-screen">
       <div className="blocked">
-        <Logo height={28} />
+        <Logo height={32} />
         <p className="blocked-message" role="alert">
           {message}
         </p>
@@ -38,13 +39,12 @@ export function BlockedScreen({ message, onRetry }) {
   );
 }
 
-/** Signed-out → /login. Signed-in without a usable profile → the blocked message. */
+/** Signed-out → the login page (in the portfolio). Signed-in without a usable profile → the blocked message. */
 export function RequireAuth() {
-  const { ready, session, profile, profileStatus, profileError, reloadProfile } = useAuth();
-  const location = useLocation();
+  const { ready, session, leaving, profile, profileStatus, profileError, reloadProfile } = useAuth();
 
-  if (!ready) return <FullScreenLoading />;
-  if (!session) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+  if (!ready || leaving) return <FullScreenLoading />; // leaving: "Sign out" is on its way to the login page
+  if (!session) return <GoToLogin />;
   if (profileStatus === 'idle' || profileStatus === 'loading') return <FullScreenLoading />;
   if (profileStatus === 'error') return <BlockedScreen message={profileError} onRetry={reloadProfile} />;
   if (!profile) return <BlockedScreen message={NO_TRACKER} />;

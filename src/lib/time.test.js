@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   calendarWeeks,
-  clockLabel,
+  clockParts,
   currentMonthWIB,
   daysInMonth,
   formatDate,
@@ -25,8 +25,24 @@ describe('WIB dates', () => {
     expect(currentMonthWIB(Date.parse('2026-10-31T18:00:00Z'))).toBe('2026-11');
   });
 
-  it('formats the live clock', () => {
-    expect(clockLabel(Date.parse('2026-11-03T07:32:07Z'))).toBe('Tue 3 Nov · 14:32:07 WIB');
+  it('the header widget (update v6): date, hh:mm without seconds, and the days left in the month', () => {
+    // 25 Nov 2026 17:51 WIB
+    expect(clockParts(Date.parse('2026-11-25T10:51:06Z'))).toEqual({
+      date: '2026-11-25',
+      day: '25',
+      month: 'NOV',
+      hh: '17',
+      mm: '51',
+      dayOfMonth: 25,
+      daysInMonth: 30,
+      daysLeft: 5,
+      label: 'Wednesday 25 November, 17:51. 5 days left in November.',
+    });
+    // just after midnight in Jakarta, the device still on the day before
+    expect(clockParts(LATE_UTC)).toMatchObject({ day: '3', month: 'NOV', hh: '00', mm: '30', daysLeft: 27 });
+    expect(clockParts(Date.parse('2026-11-29T05:00:00Z')).label).toBe('Sunday 29 November, 12:00. 1 day left in November.');
+    expect(clockParts(Date.parse('2026-11-30T05:00:00Z'))).toMatchObject({ daysLeft: 0, label: 'Monday 30 November, 12:00. Last day of November.' });
+    expect(clockParts(Date.parse('2027-02-10T05:00:00Z'))).toMatchObject({ month: 'FEB', daysInMonth: 28, daysLeft: 18 });
   });
 
   it('greets by WIB hour (switching at 04:00, 11:00 and 18:00)', () => {

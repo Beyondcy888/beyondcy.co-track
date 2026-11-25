@@ -99,32 +99,28 @@ export function Spinner({ label = 'Loading' }) {
   );
 }
 
-/** The Beyondcy logo (made for dark backgrounds: green "beyond", white "cy" and ring). */
-export function Logo({ height = 26, className = '' }) {
+// The Beyondcy Tracker logo (update v6, file 07): used in the tracker only. The files are in
+// public/ and come from the owner's logo pack; the dashboard and the portfolio keep their own.
+export const TRACKER_LOGO = { src: `${BASE}tracker-logo.svg`, alt: 'Beyondcy Tracker', width: 3636, height: 848 };
+export const TRACKER_ICON = { src: `${BASE}tracker-icon.svg`, alt: 'Beyondcy Tracker', width: 1024, height: 1024 };
+
+/** The "beyondcy tracker" wordmark (green and white, made for dark backgrounds). */
+export function Logo({ height = 32, className = '' }) {
   return (
     <img
       className={`logo ${className}`}
-      src={`${BASE}logo-beyondcy.png`}
-      alt="Beyondcy"
+      src={TRACKER_LOGO.src}
+      alt={TRACKER_LOGO.alt}
       height={height}
-      width={Math.round((height * 993) / 209)}
+      width={Math.round((height * TRACKER_LOGO.width) / TRACKER_LOGO.height)}
       decoding="async"
     />
   );
 }
 
-/** The ringed "b": for the collapsed sidebar, the top bar and other small spaces. */
-export function LogoMark({ height = 24, className = '' }) {
-  return (
-    <img
-      className={`logo-mark ${className}`}
-      src={`${BASE}logo-mark.png`}
-      alt="Beyondcy"
-      height={height}
-      width={Math.round((height * 1024) / 668)}
-      decoding="async"
-    />
-  );
+/** The app icon (planet "b" on dark navy): the collapsed sidebar, the phone header, small spaces. */
+export function LogoMark({ height = 28, className = '' }) {
+  return <img className={`logo-mark ${className}`} src={TRACKER_ICON.src} alt={TRACKER_ICON.alt} height={height} width={height} decoding="async" />;
 }
 
 /** Avatar: the first letter of a display name in a quiet circle. */

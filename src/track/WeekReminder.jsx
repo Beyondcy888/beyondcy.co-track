@@ -5,23 +5,25 @@
 //     with Admin and Uploaded is finished (v4 file 01). Plus open projects due this week
 //   - anything still open from before this week sits in a small Overdue group on top
 //     (Claude's default; remove the group if the owner prefers only this week)
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useAuth } from '../auth/AuthContext.js';
 import { useTracker } from '../data/TrackerProvider.jsx';
 import { useToday } from '../data/useNow.js';
+import { useMediaQuery } from '../data/useMediaQuery.js';
 import { brandShort, STATUS_LABELS, TYPE_LABELS } from '../lib/fields.js';
 import { formatDayMonth } from '../lib/time.js';
 import { dayParts, reminder, weekLabel } from '../lib/week.js';
 import { Avatar, AvatarStack } from '../people/Avatar.jsx';
 import { StatusMark, TypeIcon } from '../ui/bits.jsx';
-import { IconAlert, IconArrowDown, IconCalendar, IconFlag } from '../ui/icons.jsx';
+import { IconAlert, IconArrowDown, IconCalendar, IconChevronDown, IconFlag } from '../ui/icons.jsx';
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** The personal line: who this is for, in the page's words. */
 function personalLine({ name, view, role, isAdmin, state, scheduled }) {
   const hi = `Hi ${name},`;
-  if (isAdmin) {
+  // Admin, and anyone on a team tracker's brand page (v6): the page's scope by name
+  if (isAdmin || view.lanes === 'brandPeople') {
     const where = view.key === 'master' ? role?.name ?? 'this tracker' : view.title;
     if (state === 'done') return `${hi} ${where} is all caught up this week.`;
     if (state === 'empty') return `${hi} nothing is scheduled in ${where} this week yet.`;
@@ -145,9 +147,25 @@ export function WeekReminder({ view, items, projects, onOpen, onOpenProject, onS
   const line = personalLine({ name, view, role: t.role, isAdmin: t.isAdmin, state: r.state, scheduled: r.scheduled });
   const rowProps = { view, onOpen, onOpenProject, brandsById: t.brandsById };
   const hasList = r.rows.length > 0 || r.overdue.length > 0;
+  // phones (update v6, file 03): a collapsible card, "4 to go this week", that opens to the list
+  const phone = useMediaQuery('(max-width: 720px)');
+  const [open, setOpen] = useState(false);
+  const folded = phone && !open;
+  const foldText = r.state === 'list' ? `${r.toGo} to go this week` : r.state === 'done' ? 'All done this week' : 'Nothing planned this week';
 
   return (
-    <aside className={`wr wr--${r.state}${r.overdue.length ? ' has-overdue' : ''}`} aria-labelledby="wr-title">
+    <aside className={`wr wr--${r.state}${r.overdue.length ? ' has-overdue' : ''}${phone ? ' wr--phone' : ''}`} aria-labelledby="wr-title">
+      {phone && (
+        <button type="button" className="wr-fold" aria-expanded={open} aria-controls="wr-details" onClick={() => setOpen((o) => !o)}>
+          <span className="wr-fold-main">
+            <strong>{foldText}</strong>
+            {r.overdue.length > 0 && <span className="wr-tag wr-tag--late">{r.overdue.length} overdue</span>}
+          </span>
+          <span className="wr-fold-week mono">{weekLabel(r.week)}</span>
+          <IconChevronDown className="wr-fold-chev" width={18} height={18} />
+        </button>
+      )}
+      <div className="wr-details" id="wr-details" hidden={folded}>
       <header className="wr-head">
         <div className="wr-head-text">
           <p className="wr-eyebrow" id="wr-title">
@@ -238,6 +256,7 @@ export function WeekReminder({ view, items, projects, onOpen, onOpenProject, onS
           </button>
         </footer>
       )}
+      </div>
     </aside>
   );
 }

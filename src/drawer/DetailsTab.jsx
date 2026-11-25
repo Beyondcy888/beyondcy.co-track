@@ -9,6 +9,7 @@ import { referenceLines } from '../lib/links.js';
 import { dateOfTimestampWIB, formatDate, relativeTime } from '../lib/time.js';
 import { NotesField } from '../notes/NotePictures.jsx';
 import { MarkDoneButton, ReviewButtons } from '../review/ReviewActions.jsx';
+import { NudgeBar } from '../nudge/NudgeBits.jsx';
 import { RelativeTime } from '../ui/bits.jsx';
 import { DateField, PicField, PillarChips, SelectField, TextDraftField, TypeField } from './FieldEditors.jsx';
 import { LinksField } from './LinksField.jsx';
@@ -170,6 +171,8 @@ export function DetailsTab({ item, view, focusContent, onDeleted }) {
   return (
     <div className="details">
       {item.status === 'revision' && <RevisionNote item={item} />}
+      {/* admins: overdue content and content in Revision can be nudged (update v6, file 01) */}
+      {t.isAdmin && <NudgeBar item={item} />}
       {item.status === 'done' && t.isAdmin && (
         <section className="review-bar" aria-label="Review">
           <p className="review-bar-text">

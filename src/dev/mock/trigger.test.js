@@ -1,7 +1,7 @@
 // The mock's computeItem() must behave like content_items_before_write() in
 // 07_update_v4.sql: every local check of the review flow runs against it.
 import { describe, expect, it } from 'vitest';
-import { blankItem, computeItem, createStore } from './store.js';
+import { blankItem, computeItem, createStore, sendNudge } from './store.js';
 
 const store = createStore();
 const admin = store.people.find((p) => p.id === 'u-admin');
@@ -92,5 +92,49 @@ describe('mock status trigger (mirrors 07_update_v4.sql)', () => {
   it('maintenance: a locked tracker refuses every change', () => {
     const { row } = run([]);
     expect(computeItem(store, { ...row, caption: 'x' }, row, dika, { locked: true }).error).toBe("You don't have access to this tracker.");
+  });
+
+  it('v6: counts the revision rounds and stamps a resubmission; the app can set neither', () => {
+    const links = [dika, { links: ['https://a.com'] }];
+    const ask = [admin, { review_state: 'revision', revision_note: 'Fix the intro' }];
+    const again = [dika, { review_state: 'done' }];
+    expect(run([links]).row).toMatchObject({ revision_count: 0, last_resubmitted_at: null });
+    expect(run([links, ask]).row).toMatchObject({ status: 'revision', revision_count: 1, last_resubmitted_at: null });
+    const back = run([links, ask, again]).row;
+    expect(back).toMatchObject({ status: 'done', revision_count: 1 });
+    expect(back.last_resubmitted_at).toBeTruthy();
+    expect(run([links, ask, again, ask]).row.revision_count).toBe(2);
+    // sending the columns changes nothing
+    expect(run([links, [dika, { revision_count: 9, last_resubmitted_at: '2026-01-01T00:00:00Z' }]]).row).toMatchObject({ revision_count: 0, last_resubmitted_at: null });
+  });
+});
+
+describe('mock send_nudge (mirrors 11_update_v6.sql)', () => {
+  const fresh = createStore();
+  const yoan = fresh.people.find((p) => p.id === 'u-admin');
+  const staff = fresh.people.find((p) => p.id === 'u-dika');
+  const now = Date.now();
+  const pick = (test) => fresh.items.find((i) => test(i) && !fresh.nudges.some((n) => n.item_id === i.id));
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date(now));
+  const overdue = pick((i) => i.pic_id && i.publish_date && i.publish_date < today && i.status === 'planned');
+  const inRevision = pick((i) => i.pic_id && i.status === 'revision');
+  const uploaded = pick((i) => i.status === 'uploaded');
+  const noPic = pick((i) => !i.pic_id);
+
+  it('admins only; overdue content or content in Revision; the PIC is the recipient', () => {
+    expect(sendNudge(fresh, overdue.id, null, staff, { now }).error).toBe('Only admins can send a nudge.');
+    expect(sendNudge(fresh, uploaded.id, null, yoan, { now }).error).toBe('Only overdue content or content in Revision can be nudged.');
+    expect(sendNudge(fresh, noPic.id, null, yoan, { now }).error).toBe('This content has no PIC to nudge.');
+    const sent = sendNudge(fresh, overdue.id, '  Please post this today!  ', yoan, { now }).row;
+    expect(sent).toMatchObject({ recipient_id: overdue.pic_id, sender_name: 'Admin Beyondcy', reason: 'overdue', note: 'Please post this today!', seen_at: null });
+    expect(sent.overdue_days).toBeGreaterThan(0);
+    expect(sendNudge(fresh, inRevision.id, null, yoan, { now }).row.reason).toBe('revision');
+    expect(fresh.activity.at(-1)).toMatchObject({ action: 'nudge_sent', category: 'nudge', item_id: inRevision.id });
+  });
+
+  it('once per hour per item; the note is at most 500 characters', () => {
+    expect(sendNudge(fresh, overdue.id, null, yoan, { now: now + 59 * 60000 }).error).toMatch(/^This content was nudged less than an hour ago\. You can nudge again at \d{2}:\d{2} WIB\.$/);
+    expect(sendNudge(fresh, overdue.id, 'x'.repeat(501), yoan, { now: now + 61 * 60000 }).error).toBe('Keep the note under 500 characters.');
+    expect(sendNudge(fresh, overdue.id, 'x'.repeat(500), yoan, { now: now + 61 * 60000 }).row).toBeTruthy();
   });
 });

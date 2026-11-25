@@ -19,11 +19,16 @@
   }
 }
 
+/* A shape is never wider than its container (update v6, file 03): shapes have fixed pixel
+   widths, and they used to refuse to shrink (flex: none), so on a phone a row of them pushed
+   the page wider than the screen. Now a shape may shrink, and is capped at its box's width. */
 .sk {
   position: relative;
   display: block;
   overflow: hidden;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   background: var(--raised);
   border-radius: 8px;
   isolation: isolate;
@@ -81,6 +86,7 @@
 }
 
 .sk-circle {
+  flex: none; /* a photo circle keeps its shape */
   border-radius: 50%;
 }
 

@@ -1,8 +1,8 @@
 // Tracker maintenance in force (update v4, file 10 §2). Sits around every route.
 //   - before the first read of site_maintenance: the app's skeleton (no flash of the app)
 //   - Tracker maintenance active and not exempt → the maintenance page on every route
-//       signed out: with a quiet "Sign in" to the login page, which stays open (v5: it is also
-//       the Dashboard's login); after signing in, Admin Beyondcy gets in, stakeholders go to the
+//       signed out: with a quiet "Sign in" to the login page (in the portfolio since v6, so it
+//       is never locked); after signing in, Admin Beyondcy gets in, stakeholders go to the
 //       Dashboard, everyone else is back on this page
 //       signed in: the page, without signing out; the session stays for when it reopens
 //   - switching over while the app is open: save the field being typed (blur), close dialogs,
@@ -19,9 +19,8 @@ import { AppSkeleton } from '../components/skeleton/PageSkeletons.jsx';
 import { isActive, LOCAL_BYPASS, useMaintenance } from './MaintenanceProvider.jsx';
 import { MaintenanceScreen } from './MaintenanceScreen.jsx';
 
-// v5 (file 03): the login page stays reachable during maintenance too. It is the only login
-// for the Tracker AND the Dashboard (stakeholders must still reach the dashboard), and after
-// signing in it sends everyone else to a tracker page, where this gate shows the maintenance page.
+// v6 (file 05): /login and /reset-password are only redirects to the login page in the
+// portfolio; they stay open so old links (and emailed reset links) still get there during maintenance.
 const ALWAYS_OPEN = ['/maintenance-preview', '/reset-password', '/login'];
 const SWITCH_MS = 350;
 const BACK_MS = 1600;

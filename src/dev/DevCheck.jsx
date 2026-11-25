@@ -1,11 +1,11 @@
 // DEV ONLY (08 §5): the connection test. Registered only when import.meta.env.DEV,
 // so it is not part of production builds. Delete this file once the owner has run it.
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { createClient } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase.js';
 import { useAuth } from '../auth/AuthContext.js';
 import { Logo } from '../ui/bits.jsx';
+import { loginLink } from '../siteLinks.js';
 import './dev.css';
 
 export default function DevCheck() {
@@ -141,7 +141,7 @@ export default function DevCheck() {
   return (
     <div className="center-screen">
       <div className="devcheck">
-        <Logo height={28} />
+        <Logo height={32} />
         <h1 className="auth-title" style={{ marginTop: 32 }}>
           Connection check
         </h1>
@@ -158,9 +158,9 @@ export default function DevCheck() {
               Sign out
             </button>
           ) : (
-            <Link className="btn btn-secondary" to="/login" state={{ from: '/dev-check' }}>
+            <a className="btn btn-secondary" href={loginLink(window.location.href)}>
               Sign in
-            </Link>
+            </a>
           )}
         </div>
         <ul className="devcheck-list">

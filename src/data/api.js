@@ -17,6 +17,10 @@
 //   - note pictures live at note-images/<role_id>/<item_id>/<file> (≤ 3 per item, ≤ 2 MB each)
 //   - banners belong to people: user_banners + user-banners/<profile_id>/<file>
 //   - site_maintenance is readable by everyone (even signed out); it changes only through the RPCs
+// Update v6 (08_DATABASE_V6.md):
+//   - never send revision_count or last_resubmitted_at (the database keeps them)
+//   - nudges are written only through send_nudge() and mark_nudge_seen(); the recipient reads
+//     their own, admins read all (for "Seen")
 import { supabase } from '../lib/supabase.js';
 
 const ITEM_SELECT = '*, comments(count)';
@@ -206,6 +210,20 @@ export const supabaseApi = {
     return { data: result.data?.map((row) => normalizeItem(row)) ?? null, error: result.error };
   },
 
+  /**
+   * Content Control (v6, file 01), every tracker, any month: everything waiting for review
+   * (Done), in Revision, or overdue (dated before `todayIso` and Not started or Planned).
+   */
+  async listAttentionItems(todayIso) {
+    const result = await supabase
+      .from('content_items')
+      .select(ITEM_SELECT)
+      .or(`status.in.(done,revision),and(publish_date.lt.${todayIso},status.in.(not_started,planned))`)
+      .order('publish_date', { ascending: true, nullsFirst: false })
+      .order('created_at', { ascending: true });
+    return { data: result.data?.map((row) => normalizeItem(row)) ?? null, error: result.error };
+  },
+
   /** Comment counts for one tracker, or (roleId null) for a month across trackers. */
   listCommentCounts(roleId, range) {
     let query = supabase.from('content_items').select('id, comments(count)');
@@ -384,6 +402,51 @@ export const supabaseApi = {
       p_before: before || null,
       p_limit: limit,
     }),
+
+  // ------------------------------------------------------------ nudges (v6, file 01)
+  /** Admin: send a nudge to the item's PIC (overdue or Revision; once per hour per item; note optional, ≤ 500). */
+  sendNudge: (itemId, note = null) => supabase.rpc('send_nudge', { p_item_id: itemId, p_note: note || null }),
+
+  /** The recipient: "Got it" / "Open content". */
+  markNudgeSeen: (nudgeId) => supabase.rpc('mark_nudge_seen', { p_nudge_id: nudgeId }),
+
+  /** Your own nudges that you haven't seen yet, oldest first (the popup shows them one by one). */
+  listUnseenNudges: (profileId) =>
+    supabase.from('nudges').select('*').eq('recipient_id', profileId).is('seen_at', null).order('created_at'),
+
+  /** Admin: the nudges of these items, newest first (Content Control shows the latest per item). */
+  async listNudgesFor(itemIds) {
+    const ids = [...new Set(itemIds)].filter(Boolean);
+    if (!ids.length) return { data: [], error: null };
+    const rows = [];
+    // long lists go in batches (the ids travel in the address)
+    for (let i = 0; i < ids.length; i += 80) {
+      const { data, error } = await supabase
+        .from('nudges')
+        .select('*')
+        .in('item_id', ids.slice(i, i + 80))
+        .order('created_at', { ascending: false });
+      if (error) return { data: null, error };
+      rows.push(...(data ?? []));
+    }
+    return { data: rows, error: null };
+  },
+
+  /**
+   * Live nudges. With `recipientId`: only that person's (the popup); without: every nudge the
+   * person may read (admins: all, for "Seen"). onChange(event, row); returns an unsubscribe.
+   */
+  subscribeNudges(recipientId, onChange) {
+    const filter = recipientId ? { filter: `recipient_id=eq.${recipientId}` } : {};
+    const channel = supabase.channel(`nudges-${recipientId ?? 'all'}-${Math.random().toString(36).slice(2, 8)}`);
+    for (const event of ['INSERT', 'UPDATE']) {
+      channel.on('postgres_changes', { event, schema: 'public', table: 'nudges', ...filter }, (p) => onChange(event, p.new));
+    }
+    channel.subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  },
 
   // ------------------------------------------------------------ push notifications (v4, file 06)
   savePushSubscription: ({ endpoint, p256dh, auth, userAgent = null }) =>

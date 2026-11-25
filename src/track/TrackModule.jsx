@@ -6,6 +6,7 @@ import { useCurrentMonth, useToday } from '../data/useNow.js';
 import { TYPE_LABELS, TYPE_ORDER } from '../lib/fields.js';
 import {
   brandLanes,
+  brandPeopleLanes,
   brandSplit,
   formatAchievement,
   groupStats,
@@ -148,6 +149,7 @@ function BrandLine({ items, brands, targets, month }) {
  *   Excel brand page: that brand · that brand only
  *   Behomy My work:   my total (PIC = me) · one lane per brand I have a target or uploads for
  *   Behomy Master:    team total · one lane per PIC, plus "By brand"
+ *   Behomy brand page (v6): that brand · one lane per person with a target or content for it
  * `aside` is the this-week reminder (update v3, 05 §2): it sits in the empty area on the right.
  */
 export function TrackModule({ view, items, aside = null }) {
@@ -166,6 +168,9 @@ export function TrackModule({ view, items, aside = null }) {
       list = brandLanes({ items, brands: view.laneBrands, targets: t.targets, month, today });
     } else if (view.lanes === 'me') {
       list = myBrandLanes({ items: t.items, brands: t.brands, targets: t.targets, me: t.me, month, today });
+    } else if (view.lanes === 'brandPeople') {
+      const brandIds = new Set(view.laneBrands.map((b) => b.id));
+      list = brandPeopleLanes({ items, people: t.team, targets: t.targets.filter((r) => brandIds.has(r.brand_id)), month, today });
     } else {
       list = personLanes({ items: t.items, people: t.team, targets: t.targets, month, today });
     }
@@ -182,11 +187,12 @@ export function TrackModule({ view, items, aside = null }) {
 
   const singleLane = view.lanes === 'brands' && lanes.length === 1;
   const targetsHref = `/admin/targets?month=${month}`;
-  const scope = view.lanes === 'people' ? ` · ${t.role?.name} team` : view.lanes === 'me' ? ' · you' : lanes.length > 1 ? ' · all brands' : '';
+  const scope =
+    view.lanes === 'people' ? ` · ${t.role?.name} team` : view.lanes === 'me' ? ' · you' : view.lanes === 'brandPeople' ? ` · ${view.title}` : lanes.length > 1 ? ' · all brands' : '';
   const caption = `${month === currentMonth ? 'uploaded this month' : `uploaded in ${mName}`}${scope}`;
   const noTarget = `No target set for ${mName} yet.${t.isAdmin ? '' : ' Admin Beyondcy sets targets.'}`;
   // where the dots would be, a dashed box carries the no-target message; then the words don't repeat it
-  const noTargetBox = singleLane ? !lanes[0].target : lanes.length === 0 && view.lanes === 'me' && !head.target;
+  const noTargetBox = singleLane ? !lanes[0].target : lanes.length === 0 && (view.lanes === 'me' || view.lanes === 'brandPeople') && !head.target;
 
   return (
     <section ref={ref} className="track" aria-labelledby="track-title">

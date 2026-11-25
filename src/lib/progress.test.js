@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   achievement,
   brandLanes,
+  brandPeopleLanes,
   brandSplit,
   countNoDate,
   countStatuses,
@@ -12,6 +13,7 @@ import {
   mixNote,
   myBrandLanes,
   needPicCount,
+  pageStats,
   paceExpected,
   paceInfo,
   paceShort,
@@ -324,6 +326,41 @@ describe('groups', () => {
       expect(p.total.uploaded.total).toBe(p.cells.reduce((s, c) => s + c.uploaded.total, 0));
       expect(p.total.uploaded.total).toBe(3); // the item without a PIC counts toward no one
       expect(p.needPic).toEqual({ all: 1, uploaded: 1 });
+    });
+  });
+
+  describe('a Behomy brand page (update v6, file 02)', () => {
+    const team = [
+      { id: 'u-arum', display_name: 'Arum', is_active: true },
+      { id: 'u-ilyas', display_name: 'Ilyas', is_active: true },
+      { id: 'u-anne', display_name: 'Anne', is_active: true },
+    ];
+    // Corvel in November: Arum has a target (2 + 2), Ilyas has content but no target, Anne has neither
+    const targets = [target('u-arum', 'corvel', 2, 2), target('u-anne', 'hoteru', 3, 3), target('u-ilyas', 'corvel', 4, 0, { month: '2026-10-01' })];
+    const all = [
+      item('uploaded', '2026-11-03', { brand_id: 'corvel', pic_id: 'u-arum' }),
+      item('planned', '2026-11-20', { brand_id: 'corvel', pic_id: 'u-arum' }),
+      item('uploaded', '2026-11-05', { brand_id: 'corvel', pic_id: 'u-ilyas', type: 'reels' }),
+      item('uploaded', '2026-11-06', { brand_id: 'hoteru', pic_id: 'u-anne' }),
+      item('uploaded', '2026-10-06', { brand_id: 'corvel', pic_id: 'u-anne' }), // another month
+    ];
+    const corvel = all.filter((i) => i.brand_id === 'corvel');
+    const view = { lanes: 'brandPeople', laneBrands: [{ id: 'corvel', name: 'Corvel' }] };
+
+    it("the headline is the brand's total target against its uploads", () => {
+      const stats = pageStats({ view, items: corvel, allItems: all, targets, me: 'u-arum', month, today });
+      expect(stats.target).toMatchObject({ total: 4, reels: 2, feed: 2 });
+      expect(stats.uploaded.total).toBe(2);
+    });
+
+    it('one lane per person with a target or content for the brand that month', () => {
+      const lanes = brandPeopleLanes({ items: corvel, people: team, targets: targets.filter((r) => r.brand_id === 'corvel'), month, today });
+      expect(lanes.map((l) => l.label)).toEqual(['Arum', 'Ilyas']); // Anne: no Corvel target, no Corvel content in November
+      expect(lanes[0]).toMatchObject({ kind: 'person', profileId: 'u-arum', planned: 1 });
+      expect(lanes[0].target.total).toBe(4);
+      expect(lanes[0].uploaded.total).toBe(1);
+      expect(lanes[1].target).toBe(null); // content, no target
+      expect(lanes[1].uploaded.reels).toBe(1);
     });
   });
 });

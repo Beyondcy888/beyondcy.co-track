@@ -53,6 +53,19 @@ describe('Activity Logs wording', () => {
     expect(minutesText(180)).toBe('3 hours');
   });
 
+  it('nudges (update v6): who was nudged, about what, how late, and the note', () => {
+    const overdue = describeLogEntry(
+      entry('nudge_sent', { brand_id: 'beefix', recipient_id: 'u-dika', recipient_name: 'Dika', reason: 'overdue', overdue_days: 3, note: 'Please post this today!' }, { actor_name: 'Yoan', summary: 'Deep Clean Ep. 2', category: 'nudge' }),
+      ctx,
+    );
+    expect(sentence(overdue)).toBe('nudged Dika about Deep Clean Ep. 2 · overdue by 3 days');
+    expect(overdue.quote).toBe('Please post this today!');
+    const revision = describeLogEntry(entry('nudge_sent', { recipient_name: 'Dika', reason: 'revision', overdue_days: 0, note: null }, { summary: 'Deep Clean Ep. 2' }), ctx);
+    expect(sentence(revision)).toBe('nudged Dika about Deep Clean Ep. 2 · in revision');
+    expect(revision.quote).toBe(null);
+    expect(kindOf('nudge_sent')).toBe('created');
+  });
+
   it('marks direct edits in Supabase', () => {
     expect(whoOf(entry('item_updated', {}, { source: 'supabase', actor_id: null, actor_name: null }))).toEqual({ kind: 'supabase' });
     expect(whoOf(entry('item_updated'))).toMatchObject({ kind: 'person', name: 'Dika' });

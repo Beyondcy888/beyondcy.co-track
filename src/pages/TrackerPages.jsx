@@ -24,6 +24,7 @@ import { Popover } from '../ui/Popover.jsx';
 import { useToast } from '../ui/Toast.jsx';
 import { FadeIn } from '../components/skeleton/Skeleton.jsx';
 import { TrackerPageSkeleton } from '../components/skeleton/PageSkeletons.jsx';
+import { reviewHref } from '../lib/control.js';
 import { friendlyError } from '../lib/errors.js';
 import { pageStats, targetsForMonth } from '../lib/progress.js';
 import { monthName } from '../lib/time.js';
@@ -313,6 +314,7 @@ export function TrackerView({ kind }) {
             month={month}
             today={today}
             targetsHref={t.isAdmin ? `/admin/targets?month=${month}` : null}
+            reviewHref={t.isAdmin ? reviewHref(view.brandChoices.map((b) => b.id)) : null}
             label={`${view.title} in numbers`}
             className="stat-boxes--page"
           />

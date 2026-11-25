@@ -14,6 +14,7 @@ import { Popover } from '../ui/Popover.jsx';
 import { StatusMark, TypeIcon } from '../ui/bits.jsx';
 import { IconCheck, IconChevronLeft, IconChevronRight, IconFlag, IconLock, IconPlus } from '../ui/icons.jsx';
 import { LOCKED_HINT } from './useCalendarMoves.js';
+import { WeekStrip } from './WeekStrip.jsx';
 
 const MAX_CHIPS = 3;
 const DRAG_HINT = 'Drag with a mouse, or press and hold with a finger, then drop on another day to change the date. With a keyboard, open the item and change its date there.';
@@ -415,6 +416,26 @@ export function MonthCalendar({
 
   const dragging = Boolean(active);
   const dropHint = <span className="cal-drop" aria-hidden="true" />;
+  const app = useAppDataOptional();
+
+  // phones (update v6, file 03): a week strip and the selected day's list; no dragging there
+  if (compact) {
+    return (
+      <WeekStrip
+        items={items}
+        projects={projects}
+        onOpen={onOpen}
+        onOpenProject={onOpenProject}
+        onCreate={onCreate}
+        showPic={showPic}
+        showBrand={Boolean(brandName)}
+        personName={(id) => app?.peopleById?.[id]?.display_name ?? 'Former member'}
+        title={title}
+        tools={tools}
+        flashWeek={flashWeek}
+      />
+    );
+  }
 
   const grid = (
     <>

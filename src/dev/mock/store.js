@@ -131,7 +131,9 @@ export function addLog(store, entry, { source } = {}) {
             ? 'people'
             : action.startsWith('maintenance_')
               ? 'maintenance'
-              : 'other';
+              : action.startsWith('nudge_')
+                ? 'nudge' // update v6
+                : 'other';
   const b = entry.changes?.brand_id;
   const brand =
     entry.brand_id ??
@@ -290,6 +292,19 @@ export function computeItem(store, input, old, actor, { locked = false } = {}) {
     r.uploaded_at = null;
   }
 
+  // content_items_review_tracking() (11_update_v6.sql §1): the app can never set these two
+  if (!old) {
+    r.revision_count = 0;
+    r.last_resubmitted_at = null;
+  } else {
+    r.revision_count = old.revision_count ?? 0;
+    r.last_resubmitted_at = old.last_resubmitted_at ?? null;
+    if ((r.review_state ?? null) !== (old.review_state ?? null)) {
+      if (r.review_state === 'revision') r.revision_count += 1;
+      if (old.review_state === 'revision' && r.review_state === 'done') r.last_resubmitted_at = nowIso();
+    }
+  }
+
   r.updated_at = nowIso();
   if (actor) {
     r.updated_by = actor.id;
@@ -311,9 +326,65 @@ function blankItem() {
     reviewed_by_name: null,
     note_images: [],
     instagram_url: null,
+    revision_count: 0, // v6: kept by the database
+    last_resubmitted_at: null,
   };
 }
 export { blankItem };
+
+/**
+ * Mirror of send_nudge() (11_update_v6.sql §2). Returns { row } or { error } with the
+ * database's own messages. `actor` is the signed-in person.
+ */
+export function sendNudge(store, itemId, note, actor, { now = Date.now() } = {}) {
+  if (!isAdminPerson(store, actor)) return { error: 'Only admins can send a nudge.' };
+  const item = store.items.find((i) => i.id === itemId);
+  if (!item) return { error: 'Content not found.' };
+  if (!item.pic_id) return { error: 'This content has no PIC to nudge.' };
+  const today = todayWIB(now);
+  let reason;
+  if (item.status === 'revision') reason = 'revision';
+  else if (item.publish_date && item.publish_date < today && ['not_started', 'planned'].includes(item.status)) reason = 'overdue';
+  else return { error: 'Only overdue content or content in Revision can be nudged.' };
+  const days = item.publish_date && item.publish_date < today ? Math.round((Date.parse(today) - Date.parse(item.publish_date)) / 86400000) : 0;
+  const last = store.nudges.filter((n) => n.item_id === itemId).reduce((max, n) => Math.max(max, Date.parse(n.created_at)), 0);
+  if (last && last > now - 3600000) {
+    const at = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(last + 3600000));
+    return { error: `This content was nudged less than an hour ago. You can nudge again at ${at} WIB.` };
+  }
+  const text = note == null ? null : String(note).trim() || null;
+  if (text && text.length > 500) return { error: 'Keep the note under 500 characters.' };
+  const row = {
+    id: uid(),
+    item_id: item.id,
+    role_id: item.role_id,
+    brand_id: item.brand_id,
+    item_title: item.content,
+    item_type: item.type ?? null,
+    publish_date: item.publish_date,
+    recipient_id: item.pic_id,
+    recipient_name: store.people.find((p) => p.id === item.pic_id)?.display_name ?? null,
+    sender_id: actor.id,
+    sender_name: actor.display_name,
+    reason,
+    overdue_days: days,
+    note: text,
+    created_at: new Date(now).toISOString(),
+    seen_at: null,
+  };
+  store.nudges.push(row);
+  addLog(store, {
+    role_id: item.role_id,
+    item_id: item.id,
+    actor_id: actor.id,
+    actor_name: actor.display_name,
+    action: 'nudge_sent',
+    summary: item.content,
+    changes: { brand_id: item.brand_id, recipient_id: row.recipient_id, recipient_name: row.recipient_name, reason, overdue_days: days, note: text },
+    created_at: row.created_at,
+  });
+  return { row };
+}
 
 const fakePost = () => `https://www.instagram.com/p/C${uid().slice(0, 9)}/`;
 const DRIVE = () => `https://drive.google.com/file/d/1${uid().replace(/-/g, '').slice(0, 18)}/view?usp=sharing`;
@@ -539,6 +610,7 @@ export function createStore() {
     projects: [],
     projectAssignees: [], // { project_id, profile_id, added_at }
     pushSubs: [], // { profile_id, endpoint, ... }
+    nudges: [], // v6: see sendNudge()
     maintenance: [
       { site: 'dashboard', is_on: false, starts_at: null, ends_at: null, set_by_name: null, ended_reason: null, updated_at: nowIso() },
       { site: 'tracker', is_on: false, starts_at: null, ends_at: null, set_by_name: null, ended_reason: null, updated_at: nowIso() },
@@ -712,6 +784,35 @@ export function createStore() {
   proj({ name: 'Year-end campaign moodboard', description: 'Collect references for the December campaign. One board per brand, then we pick together on Monday.', due: addDays(today, 9), assignees: ['u-excel', 'u-zaki', 'u-ilyas'] });
   proj({ name: 'Content calendar workshop', description: 'Half-day workshop to plan next quarter. Everyone brings last quarter\'s top 3 posts.', due: addDays(today, 23), assignees: ['u-arum', 'u-ilyas', 'u-anne', 'u-dika', 'u-excel'], createdDaysAgo: 2 });
   proj({ name: 'Brand guideline refresh', description: 'Update the logo usage page and the colour codes.', due: addDays(today, -6), assignees: ['u-dika'], done: { by: 'u-dika', daysAgo: 7 }, createdDaysAgo: 15 });
+
+  // ---------------------------------------------------------------- v6: Content Control and Nudge
+  // overdue content (dated before today, still Not started / Planned), one item that came back
+  // after two revisions ("Revised · round 2"), a late item in Revision, and a few nudges
+  const late = (n) => addDays(today, -n);
+  const overdueDika = makeItem(store, { role: 'beefix', brand: 'beefix', owner: 'u-dika', pic: 'u-dika', status: 'planned', type: 'reels', date: late(3), title: 'Deep Clean Ep. 2' });
+  makeItem(store, { role: 'beefix', brand: 'beefix', owner: 'u-dika', pic: 'u-dika', status: 'not_started', type: 'feed', date: late(1), title: 'Promo akhir bulan' });
+  const overdueArum = makeItem(store, { role: 'behomy', brand: 'corvel', owner: 'u-arum', pic: 'u-arum', status: 'planned', type: 'feed', date: late(5), title: 'Corvel: testimoni pelanggan' });
+  makeItem(store, { role: 'behomy', brand: 'hoteru', owner: 'u-anne', pic: 'u-anne', status: 'not_started', type: 'reels', date: late(9), title: 'Hoteru room tour' });
+  makeItem(store, { role: 'lahap_makmoer', brand: 'lahap', owner: 'u-excel', pic: 'u-excel', status: 'planned', type: 'reels', date: late(2), title: 'Lahap: menu baru minggu ini' });
+  const lateRevision = makeItem(store, { role: 'behomy', brand: 'purnava', owner: 'u-arum', pic: 'u-arum', status: 'revision', type: 'reels', date: late(4), title: 'Purnava sunrise walk' });
+  lateRevision.revision_count = 1;
+  store.items.filter((i) => i.status === 'revision').forEach((i) => (i.revision_count = Math.max(i.revision_count ?? 0, 1)));
+  const revised = store.items.find((i) => i.pic_id === 'u-dika' && i.status === 'done');
+  if (revised) {
+    revised.revision_count = 2;
+    revised.last_resubmitted_at = new Date(Date.now() - 26 * 3600 * 1000).toISOString();
+  }
+  const admin = store.people.find((x) => x.id === 'u-admin');
+  const nudge = (item, minutesAgo, { note = null, seenAfter = null } = {}) => {
+    const r = sendNudge(store, item.id, note, admin, { now: Date.now() - minutesAgo * 60000 });
+    if (r.error) throw new Error(`mock fixture: ${r.error}`);
+    if (seenAfter != null) r.row.seen_at = new Date(Date.parse(r.row.created_at) + seenAfter * 60000).toISOString();
+    return r.row;
+  };
+  nudge(overdueDika, 20, { note: 'Please post this today!' }); // Dika: not seen yet
+  nudge(lateRevision, 190, { seenAfter: 12 }); // Arum: seen
+  nudge(overdueArum, 6, { note: 'Klien sudah menanyakan. Kabari kalau ada kendala ya.' }); // Arum: the popup
+  store.nudges.sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
 
   // ---------------------------------------------------------------- v4: Activity Logs samples
   // a direct edit in Supabase (no person), a role change, a new account, and maintenance

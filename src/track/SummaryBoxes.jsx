@@ -49,8 +49,10 @@ function TypeWord({ type, children }) {
 /**
  * `stats` is a groupStats() result. `targetsHref` (Admin) links "Set targets" where there
  * is no target yet; staff read "No target yet" instead.
+ * `reviewHref` (Admin, update v6): "N waiting for review" becomes a link to Content Control,
+ * filtered to this page's brands. For staff it stays plain text.
  */
-export function SummaryBoxes({ stats, month, today, targetsHref = null, label = 'This month in numbers', className = '' }) {
+export function SummaryBoxes({ stats, month, today, targetsHref = null, reviewHref = null, label = 'This month in numbers', className = '' }) {
   const t = stats.target;
   const u = stats.uploaded;
   const todayMonth = today.slice(0, 7);
@@ -93,12 +95,18 @@ export function SummaryBoxes({ stats, month, today, targetsHref = null, label = 
               {fmt(u.feed)}/{t ? fmt(t.feed) : '–'} Feed
             </TypeWord>
             {/* Done counts only once Admin marks it Uploaded (v4, file 01) */}
-            {stats.done > 0 && (
-              <span className="stat-review" title="Done: waiting for Admin's review. Counts once it's marked Uploaded.">
-                <span className="stat-review-dot" aria-hidden="true" />
-                {fmt(stats.done)} waiting for review
-              </span>
-            )}
+            {stats.done > 0 &&
+              (reviewHref ? (
+                <Link className="stat-review" to={reviewHref} title="Open Content Control: review what's waiting">
+                  <span className="stat-review-dot" aria-hidden="true" />
+                  {fmt(stats.done)} waiting for review
+                </Link>
+              ) : (
+                <span className="stat-review" title="Done: waiting for Admin's review. Counts once it's marked Uploaded.">
+                  <span className="stat-review-dot" aria-hidden="true" />
+                  {fmt(stats.done)} waiting for review
+                </span>
+              ))}
           </>
         }
         illus={<IllusPhone />}

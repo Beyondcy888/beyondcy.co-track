@@ -24,6 +24,10 @@ import './styles/skeleton-pages.css';
 import './styles/v4.css';
 import './styles/activity.css';
 import './styles/maintenance-admin.css';
+import './styles/control.css';
+import './styles/nudge.css';
+import './styles/clock.css';
+import './styles/phone.css'; // last: the phone layouts (update v6, file 03)
 import App from './App.jsx';
 
 const root = createRoot(document.getElementById('root'));

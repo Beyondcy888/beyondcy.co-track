@@ -51,11 +51,10 @@ export function orderBrands(brands) {
  * Where a brand's card goes (04 §2):
  *   single tracker       → the tracker            (Beefix, Homy8)
  *   several brand pages  → that brand's page      (Lahap, Kedai Makmoer 88)
- *   team tracker         → Master, Brand filter set to the brand (the Behomy brands)
+ *   team tracker         → that brand's page too  (the Behomy brands, since update v6)
  */
 export function brandHref(brandId, role) {
   if (!role) return null;
-  if (role.layout === 'multi_brand') return `/t/${role.id}/brand/${brandId}`;
-  if (role.layout === 'team') return `/t/${role.id}/master?brand=${encodeURIComponent(brandId)}`;
+  if (role.layout === 'multi_brand' || role.layout === 'team') return `/t/${role.id}/brand/${brandId}`;
   return `/t/${role.id}`;
 }

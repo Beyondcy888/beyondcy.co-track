@@ -8,11 +8,10 @@ import { createContext, useContext } from 'react';
  *   profile: { id, display_name, role_id, is_active, role: { id, name, is_admin, layout } } | null,
  *   profileStatus: 'idle' | 'loading' | 'ready' | 'error',
  *   profileError: string | null,
- *   signIn(email, password) → { error },
- *   signOut(),
- *   requestPasswordReset(email) → { error },
- *   updatePassword(password) → { error },
+ *   leaving: boolean,               // "Sign out" was pressed: the page is about to go to the login page
+ *   signOut(),                      // signs out, then opens the login page (in the portfolio)
  *   reloadProfile(),
+ * Signing in and password resets happen on the portfolio's login page (update v6, file 05).
  * }
  */
 export const AuthContext = createContext(null);

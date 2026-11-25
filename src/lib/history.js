@@ -2,6 +2,7 @@
 // update v4 files 01 and 05). Rendered with the stored actor_name, so names stay right after
 // people move roles. The Activity Logs page builds on itemChangeText() and formatValue().
 import { FIELD_LABELS, STATUS_LABELS, TYPE_LABELS, joinWords } from './fields.js';
+import { nudgeAboutText } from './control.js';
 import { shortLink } from './links.js';
 import { formatDate } from './time.js';
 
@@ -178,6 +179,13 @@ export function describeActivity(entry, ctx = {}) {
     case 'item_updated': {
       const { text, quote, details } = itemChangeText(changes, ctx);
       return { actor, text: quote ? `${text}:` : text, details, quote };
+    }
+    // update v6 (file 01): "Yoan nudged Dika · overdue by 3 days", with the note if there was one
+    case 'nudge_sent': {
+      const who = changes.recipient_name || ctx.personName?.(changes.recipient_id) || 'the PIC';
+      const about = nudgeAboutText(changes.reason, Number(changes.overdue_days) || 0);
+      const quote = changes.note ? preview(changes.note, 300) : null;
+      return { actor, text: `nudged ${who} · ${about}${quote ? ':' : ''}`, details: [], quote };
     }
     default:
       return { actor, text: String(entry.action || 'made a change'), details: [] };

@@ -175,10 +175,34 @@ export function greetingWIB(ms = Date.now()) {
   return greetingForHour(nowWIB(ms).getHours());
 }
 
-/** 'Tue 3 Nov · 14:32:07 WIB' */
-export function clockLabel(ms = Date.now()) {
+/**
+ * Everything the header's date/time widget shows (update v6, file 06), for a moment in WIB:
+ *   day '25' · month 'NOV' · hh '17' · mm '51' (24-hour, no seconds)
+ *   dayOfMonth 25 · daysInMonth 30 · daysLeft 5 (the same number as "5 days left" in the boxes)
+ *   label 'Wednesday 25 November, 17:51. 5 days left in November.' (for screen readers)
+ */
+export function clockParts(ms = Date.now()) {
   const d = nowWIB(ms);
-  return `${format(d, 'EEE d MMM')} · ${format(d, 'HH:mm:ss')} WIB`;
+  const date = format(d, 'yyyy-MM-dd');
+  const month = date.slice(0, 7);
+  const dayOfMonth = d.getDate();
+  const total = daysInMonth(month);
+  const daysLeft = total - dayOfMonth;
+  const hh = format(d, 'HH');
+  const mm = format(d, 'mm');
+  const monthLong = MONTHS[d.getMonth()];
+  const left = daysLeft === 0 ? `Last day of ${monthLong}.` : `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left in ${monthLong}.`;
+  return {
+    date,
+    day: String(dayOfMonth),
+    month: MONTHS_SHORT[d.getMonth()].toUpperCase(),
+    hh,
+    mm,
+    dayOfMonth,
+    daysInMonth: total,
+    daysLeft,
+    label: `${WEEKDAYS_LONG[weekdayIndex(date)]} ${dayOfMonth} ${monthLong}, ${hh}:${mm}. ${left}`,
+  };
 }
 
 // ------------------------------------------------------------------ relative time

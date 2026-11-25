@@ -5,7 +5,7 @@ import { normalizeItem } from './api.js';
 import { useAuth } from '../auth/AuthContext.js';
 import { friendlyError } from '../lib/errors.js';
 import { STAKEHOLDER } from '../lib/roles.js';
-import { monthEnd, monthStart } from '../lib/time.js';
+import { monthEnd, monthStart, todayWIB } from '../lib/time.js';
 import { RevisionDialog } from '../review/RevisionDialog.jsx';
 import { useToast } from '../ui/Toast.jsx';
 
@@ -44,13 +44,16 @@ function applyById(list, event, row) {
  *
  * Without a roleId it serves the Admin dashboard instead: every tracker's items for
  * `month` (plus undated ones), every target, and live updates from all trackers.
+ * With scope="attention" (Content Control, update v6) it loads, from every tracker and any
+ * month, what needs Admin's attention: Done, Revision and overdue content. No targets.
  */
-export function TrackerProvider({ roleId = null, month = null, children }) {
+export function TrackerProvider({ roleId = null, month = null, scope = null, children }) {
   const api = useApi();
   const { profile } = useAuth();
   const app = useAppData();
   const toast = useToast();
   const all = !roleId;
+  const attention = all && scope === 'attention';
 
   const [items, setItems] = useState([]);
   const [targets, setTargets] = useState([]);
@@ -99,8 +102,8 @@ export function TrackerProvider({ roleId = null, month = null, children }) {
       if (!quiet) setStatus('loading');
       const r = range();
       const [i, t] = await Promise.all([
-        all ? api.listItemsForMonth(r.start, r.end) : api.listItems(roleId),
-        all ? api.listAllTargets() : api.listTargets(roleId),
+        attention ? api.listAttentionItems(todayWIB()) : all ? api.listItemsForMonth(r.start, r.end) : api.listItems(roleId),
+        attention ? Promise.resolve({ data: [], error: null }) : all ? api.listAllTargets() : api.listTargets(roleId),
       ]);
       if (all && m !== monthRef.current) return; // the month changed meanwhile: a newer load is coming
       const failed = i.error || t.error;
@@ -118,12 +121,13 @@ export function TrackerProvider({ roleId = null, month = null, children }) {
       setLoadedMonth(m);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [api, roleId, all],
+    [api, roleId, all, attention],
   );
 
   // comment DELETE events carry only an id, so recount (debounced) on any comment event
   const refreshCounts = useCallback(() => {
     clearTimeout(countsTimer.current);
+    if (attention) return; // no month to recount: the open drawer keeps its own count
     countsTimer.current = setTimeout(async () => {
       const r = await api.listCommentCounts(roleId, all ? range() : null);
       if (r.error || !r.data) return;
@@ -135,7 +139,7 @@ export function TrackerProvider({ roleId = null, month = null, children }) {
       );
     }, 700);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, roleId, all]);
+  }, [api, roleId, all, attention]);
 
   // initial load + realtime
   useEffect(() => {
@@ -167,8 +171,8 @@ export function TrackerProvider({ roleId = null, month = null, children }) {
 
   // dashboard: a new month means a new slice of items
   useEffect(() => {
-    if (all && loadedMonth && month !== loadedMonth) load({ quiet: true, reportErrors: true });
-  }, [all, month, loadedMonth, load]);
+    if (all && !attention && loadedMonth && month !== loadedMonth) load({ quiet: true, reportErrors: true });
+  }, [all, attention, month, loadedMonth, load]);
 
   // if realtime dropped, refetch when the tab regains focus (throttled)
   useEffect(() => {

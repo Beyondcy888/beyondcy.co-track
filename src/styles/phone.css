@@ -1,0 +1,1039 @@
+/* Phone layouts (update v6, file 03). Loaded last. Everything here is for screens up to 720px:
+   built for a phone (smaller type and spacing, fewer columns, a whole section visible without
+   scrolling around, touch targets of at least 44px), not the desktop layout squeezed down.
+   Checked at 360, 390 and 430px. The matching components: layout/PageHeader.jsx (title and
+   clock in the top bar), track/WeekReminder.jsx (collapsible card), table/ItemCard.jsx
+   (Content plan as cards) and calendar/WeekStrip.jsx (week strip + day list). */
+
+/* pieces that only exist on phones */
+.topbar-slot,
+.wr-fold {
+  display: none;
+}
+
+.wr-details {
+  display: contents;
+}
+
+.wr-details[hidden] {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  /* ------------------------------------------------------------ 1. header: one compact bar */
+  .topbar {
+    justify-content: flex-start;
+    gap: 6px;
+    height: 52px;
+    padding: 0 12px 0 4px;
+  }
+
+  .topbar-menu {
+    flex: none;
+    width: 44px;
+    height: 44px;
+  }
+
+  .topbar-mark {
+    flex: none;
+  }
+
+  .topbar-slot {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+    margin-left: 4px;
+  }
+
+  .topbar-title {
+    display: grid;
+    min-width: 0;
+    line-height: 1.2;
+  }
+
+  .topbar-title h1 {
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  .topbar-crumb {
+    color: var(--text-dim);
+    font-size: 0.6875rem;
+  }
+
+  /* what is left under the bar: the month switcher (and the "⋯" menu) */
+  .page-header--phone {
+    position: static;
+    flex-wrap: nowrap;
+    gap: 8px;
+    margin: 0;
+    padding: 10px 0 2px;
+  }
+
+  .page-header--phone .month-switcher {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .page-header--phone .month-switcher .icon-btn {
+    flex: none;
+    width: 44px;
+    height: 44px;
+  }
+
+  .page-header--phone .month-label {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .page-header--phone .month-switcher .btn {
+    flex: none;
+    min-height: 36px;
+    margin-left: 4px;
+  }
+
+  .greeting {
+    margin: 10px 0 14px;
+    font-size: 1.25rem;
+  }
+
+  .app-content {
+    padding-bottom: 56px;
+  }
+
+  /* ------------------------------------------------------------ 2. the four boxes: 2 × 2 */
+  .stat-boxes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+
+  .stat-boxes--page {
+    margin-bottom: 18px;
+  }
+
+  /* the illustration follows the box's height, so it shrinks in proportion */
+  .stat-box {
+    --box-h: 118px;
+    --art: 0.62;
+    padding: 10px 12px;
+  }
+
+  .stat-label,
+  .stat-line {
+    font-size: var(--fs-xs);
+  }
+
+  .stat-num {
+    margin-top: 3px;
+    font-size: min(2.375rem, calc(var(--text-w) / (var(--chars, 3) * 0.66)));
+  }
+
+  /* the lines under the number stay in the text column: they wrap before the illustration */
+  .stat-line {
+    gap: 1px 8px;
+    max-width: var(--text-w);
+    margin-top: 6px;
+    line-height: 1.35;
+  }
+
+  /* "1 waiting for review" and "14 behind pace" may take two lines; "5/10 Reels" never breaks */
+  .stat-line > .stat-review,
+  .stat-line > .stat-status {
+    white-space: normal;
+  }
+
+  .stat-box--gauge {
+    --art: 0.5;
+  }
+
+  /* the banner: a slim strip, so the numbers are on the first screen */
+  .banner {
+    aspect-ratio: auto;
+    height: 112px;
+    min-height: 0;
+    max-height: none;
+  }
+
+  /* ------------------------------------------------------------ 3. progress module */
+  .track {
+    margin-bottom: 22px;
+    padding: 16px 0;
+  }
+
+  /* the big number and the ring side by side, both smaller */
+  .track-top,
+  .track-top.has-aside {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px 12px;
+  }
+
+  .hl-num {
+    font-size: clamp(2.25rem, 12.5vw, 3rem);
+  }
+
+  /* the percentage is in the ring right beside it */
+  .hl-pct {
+    display: none;
+  }
+
+  .hl-caption {
+    margin-top: 8px;
+    font-size: var(--fs-xs);
+  }
+
+  /* the whole ring (rings, badges and the number in the middle) at 62% */
+  .track .ring {
+    zoom: 0.62;
+  }
+
+  .track-words,
+  .track-aside {
+    grid-column: 1 / -1;
+  }
+
+  .track-sentence {
+    font-size: var(--fs-body);
+  }
+
+  /* the legend wraps onto two lines */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    font-size: var(--fs-xs);
+  }
+
+  .lanes {
+    margin-top: 16px;
+    padding-top: 14px;
+    row-gap: 12px;
+  }
+
+  /* ------------------------------------------------------------ 4. this-week reminder: a collapsible card */
+  .track-aside {
+    min-height: 0;
+  }
+
+  .track-aside > .wr {
+    max-height: none;
+  }
+
+  .wr-fold {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 52px;
+    padding: 8px 12px 8px 16px;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+  }
+
+  .wr-fold-main {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-width: 0;
+    font-size: var(--fs-body);
+  }
+
+  .wr-fold-week {
+    flex: none;
+    color: var(--text-dim);
+    font-size: var(--fs-xs);
+  }
+
+  .wr-fold-chev {
+    flex: none;
+    color: var(--text-dim);
+    transition: transform 0.2s ease;
+  }
+
+  .wr-fold[aria-expanded="true"] .wr-fold-chev {
+    transform: rotate(180deg);
+  }
+
+  .wr-fold[aria-expanded="true"] {
+    border-bottom: 1px solid var(--line);
+  }
+
+  /* open: the list is part of the page (no inner scrolling), the count is already in the bar */
+  .wr--phone .wr-details:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .wr--phone .wr-count,
+  .wr--phone .wr-eyebrow {
+    display: none;
+  }
+
+  .wr--phone .wr-head {
+    padding: 12px 16px 6px;
+  }
+
+  .wr--phone .wr-scroll {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .wr--phone .wr-row {
+    min-height: 52px;
+  }
+
+  .wr--phone .wr-more {
+    min-height: 44px;
+  }
+
+  /* ------------------------------------------------------------ 5. view switcher (staff): sticky tabs */
+  .views {
+    margin-top: 0;
+  }
+
+  .view-tabs {
+    position: sticky;
+    top: 52px; /* under the top bar */
+    z-index: 15;
+    gap: 0;
+    margin: 0 calc(var(--pad-x) * -1) 14px;
+    padding: 0 var(--pad-x);
+    background: var(--ink);
+  }
+
+  .view-tab {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: 46px;
+    padding: 0 6px;
+    font-size: var(--fs-sm);
+    white-space: nowrap;
+  }
+
+  /* ------------------------------------------------------------ 6. Content plan: a list of cards */
+  .section-head {
+    gap: 2px 10px;
+  }
+
+  .content-section {
+    margin-top: 28px;
+  }
+
+  .content-section .toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .content-section .toolbar > .btn,
+  .content-section .toolbar > .search,
+  .content-section .toolbar > .toolbar-clear {
+    grid-column: 1 / -1;
+    max-width: none;
+  }
+
+  .content-section .toolbar > .btn {
+    min-height: 44px;
+  }
+
+  .content-section .toolbar .search input,
+  .content-section .toolbar .filter-select,
+  .content-section .toolbar .pselect--filter {
+    width: 100%;
+    max-width: none;
+    min-height: 44px;
+  }
+
+  .content-section .toolbar .filter {
+    min-width: 0;
+  }
+
+  .content-cards {
+    margin-top: 12px;
+  }
+
+  .content-cards .empty {
+    padding: 28px 12px;
+  }
+}
+
+/* cards are used by the phone layouts only, but the rules are plain so they can be reused */
+.item-cards {
+  display: grid;
+  gap: 8px;
+}
+
+.item-cards > li {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.item-card {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 72px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+.item-card:active {
+  background: var(--raised);
+}
+
+.item-card--revision {
+  border-color: color-mix(in srgb, var(--status-revision) 80%, transparent);
+  background: color-mix(in srgb, var(--status-revision) 7%, var(--panel));
+}
+
+.item-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.item-card-type {
+  font-size: var(--fs-xs);
+}
+
+.item-card-date {
+  margin-left: auto;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.item-card-title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.item-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.item-card-pic {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin-left: auto;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.item-card-review {
+  padding: 0 2px 4px;
+}
+
+.item-card-review .btn {
+  flex: 1 1 auto;
+  min-height: 40px;
+}
+
+/* ------------------------------------------------------------ 7. calendar: week strip + day list */
+.wk-strip {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  margin: 12px calc(var(--pad-x) * -1 + 4px) 0;
+  touch-action: pan-y;
+}
+
+.wk-nav {
+  flex: none;
+  align-self: center;
+  width: 32px;
+  height: 44px;
+}
+
+.wk-days {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+  min-width: 0;
+}
+
+.wk-day {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  width: 100%;
+  min-height: 72px;
+  padding: 8px 0 6px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+
+.wk-day.is-out {
+  background: transparent;
+  color: var(--text-dim);
+}
+
+.wk-day.is-sun .wk-wd {
+  color: var(--sunday);
+}
+
+.wk-day.is-today .wk-num {
+  color: var(--accent);
+}
+
+.wk-day.is-selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, var(--panel));
+}
+
+.wk-wd {
+  color: var(--text-dim);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.wk-num {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.wk-dots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 9px;
+  max-width: 34px;
+}
+
+.wk-dot {
+  flex: none;
+}
+
+.wk-dot--project {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1.5px var(--text);
+}
+
+.wk-more {
+  color: var(--text-dim);
+  font-size: 0.5625rem;
+  line-height: 1;
+}
+
+.wk-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.wk-date {
+  font-size: var(--fs-body);
+}
+
+.wk-projects {
+  display: grid;
+  gap: 8px;
+}
+
+.wk-project {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px dashed color-mix(in srgb, var(--text) 40%, transparent);
+  border-radius: var(--r-panel);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+.wk-project.is-done {
+  color: var(--text-dim);
+}
+
+.wk-project-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.wk-project-tag {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: var(--raised);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.wk-new {
+  min-height: 44px;
+}
+
+.wk-nodate {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.wk-nodate summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.wk-nodate[open] summary {
+  margin-bottom: 6px;
+}
+
+@media (max-width: 720px) {
+  .cal-section {
+    margin-top: 28px;
+  }
+
+  /* the dashboard's calendar filters: two per row */
+  .dash-cal-tools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .dash-cal-tools .filter-select,
+  .dash-cal-tools .pselect--filter {
+    width: 100%;
+    max-width: none;
+    min-height: 44px;
+  }
+
+  .dash-cal-tools .cal-legend,
+  .dash-cal-tools > .link-btn {
+    grid-column: 1 / -1;
+  }
+
+  /* ------------------------------------------------------------ 8. status board: swipe, one column per screen */
+  .board-section {
+    margin-top: 28px;
+  }
+
+  .board {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 0 calc(var(--pad-x) * -1);
+    padding: 0 var(--pad-x) 12px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding: 0 var(--pad-x);
+    scrollbar-width: none;
+  }
+
+  .board::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* the next column peeks in, so it is clear there is more to swipe to */
+  .bcol {
+    flex: 0 0 calc(100vw - var(--pad-x) * 2 - 26px);
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+
+  /* ------------------------------------------------------------ 9. sheets and dialogs */
+  .drawer .tab {
+    min-height: 44px;
+  }
+
+  .drawer-close,
+  .modal-close {
+    width: 44px;
+    height: 44px;
+  }
+
+  .modal:not(.modal--sheet) {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+  }
+
+  .modal-actions .btn {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+
+  /* ------------------------------------------------------------ 10. admin pages: cards, not wide tables */
+  .dash-section {
+    margin-top: 28px;
+  }
+
+  .dash-wrap,
+  .twrap,
+  .people-wrap {
+    max-height: none;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .dash-table,
+  .ttable,
+  .people-table {
+    display: block;
+    min-width: 0 !important;
+    width: 100%;
+  }
+
+  .dash-table colgroup,
+  .dash-table thead,
+  .ttable colgroup,
+  .ttable thead,
+  .people-table colgroup,
+  .people-table thead {
+    display: none;
+  }
+
+  .dash-table tbody,
+  .dash-table tfoot,
+  .ttable tbody,
+  .people-table tbody {
+    display: grid;
+    gap: 8px;
+  }
+
+  .dash-table tfoot {
+    margin-top: 8px;
+  }
+
+  .dash-table tr,
+  .ttable tr,
+  .people-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 10px 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-panel);
+    background: var(--panel);
+  }
+
+  .dash-table th,
+  .dash-table td,
+  .ttable th,
+  .ttable td,
+  .people-table td {
+    position: static;
+    display: block;
+    width: auto;
+    height: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+    white-space: normal;
+    overflow: visible;
+    text-align: left;
+  }
+
+  .dash-table td:empty {
+    display: none;
+  }
+
+  /* a small label above each value (the column's name) */
+  .dash-table td::before,
+  .ttable td::before,
+  .people-table td::before {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--text-dim);
+    font-family: var(--font-sans);
+    font-size: 0.6875rem;
+    font-weight: 400;
+    letter-spacing: 0;
+  }
+
+  .dash-table .total-row {
+    border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+  }
+
+  /* rows that are a message (nothing yet, items need a PIC) */
+  .dash-table td[colspan],
+  .ttable td[colspan] {
+    grid-column: 1 / -1;
+  }
+
+  /* Performance per PIC: PIC · Tracker · Target · Uploaded · Remaining · Achievement · Status */
+  .pic-table th[scope="row"],
+  .pic-table td:nth-child(2),
+  .pic-table td:nth-child(6) {
+    grid-column: 1 / -1;
+  }
+
+  .pic-table td:nth-child(2) {
+    margin-top: -6px;
+    font-size: var(--fs-sm);
+  }
+
+  .pic-table td:nth-child(3)::before {
+    content: "Target";
+  }
+
+  .pic-table td:nth-child(4)::before {
+    content: "Uploaded";
+  }
+
+  .pic-table td:nth-child(5)::before {
+    content: "Remaining";
+  }
+
+  .pic-table td:nth-child(6)::before {
+    content: "Achievement";
+  }
+
+  .pic-table td:nth-child(7)::before {
+    content: "Status";
+  }
+
+  /* Detail per PIC and brand: keeps PIC, brand, the three totals, achievement and the note */
+  .detail-table tr {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .detail-table td:nth-child(1),
+  .detail-table td:nth-child(4),
+  .detail-table td:nth-child(5),
+  .detail-table td:nth-child(6),
+  .detail-table td:nth-child(7) {
+    display: none;
+  }
+
+  .detail-table th[scope="row"],
+  .detail-table td:nth-child(3),
+  .detail-table td:nth-child(11),
+  .detail-table td:nth-child(12) {
+    grid-column: 1 / -1;
+  }
+
+  .detail-table td:nth-child(3) {
+    margin-top: -6px;
+    color: var(--text-dim);
+    font-size: var(--fs-sm);
+  }
+
+  .detail-table td:nth-child(8)::before {
+    content: "Target";
+  }
+
+  .detail-table td:nth-child(9)::before {
+    content: "Uploaded";
+  }
+
+  .detail-table td:nth-child(10)::before {
+    content: "Remaining";
+  }
+
+  .detail-table td:nth-child(11)::before {
+    content: "Achievement";
+  }
+
+  .detail-table td:nth-child(12)::before {
+    content: "Status & notes";
+  }
+
+  .detail-table .warn-row,
+  .detail-table tr:has(> td[colspan]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .detail-table td[colspan] {
+    display: block !important;
+  }
+
+  /* Trackers list */
+  .choose-row {
+    padding: 14px 4px;
+    gap: 10px 12px;
+  }
+
+  /* Targets: Person · Brand · Reels · Feed · Total · Status & notes · actions */
+  .ttable tr {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .ttable th[scope="row"] {
+    grid-column: 1 / 3;
+  }
+
+  .ttable td:nth-child(2) {
+    align-self: center;
+    color: var(--text-dim);
+    font-size: var(--fs-sm);
+    text-align: right;
+  }
+
+  .ttable td:nth-child(3)::before {
+    content: "Reels";
+  }
+
+  .ttable td:nth-child(4)::before {
+    content: "Feed";
+  }
+
+  .ttable td:nth-child(5)::before {
+    content: "Total";
+  }
+
+  .ttable td:nth-child(6),
+  .ttable td:nth-child(7) {
+    grid-column: 1 / -1;
+  }
+
+  .ttable td:nth-child(6)::before {
+    content: "Status & notes";
+  }
+
+  .ttable td:nth-child(7):empty {
+    display: none;
+  }
+
+  .ttable input,
+  .ttable .input,
+  .ttable textarea {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .ttable .trow-error {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* People: who · email · role · active */
+  .people-table td:nth-child(1),
+  .people-table td:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+
+  .people-table td:nth-child(2) {
+    margin-top: -4px;
+    overflow: hidden;
+    font-size: var(--fs-sm);
+  }
+
+  .people-table td:nth-child(2) .cell-text {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .people-table td:nth-child(3)::before {
+    content: "Role";
+  }
+
+  .people-table td:nth-child(4)::before {
+    content: "Active";
+  }
+
+  .people-table .people-role {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .people-who .people-name {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  .people-table .switch {
+    min-height: 44px;
+  }
+
+  /* Activity Logs: the filters scroll sideways in one row; the time sits above the sentence */
+  .al-filters,
+  .al-kinds {
+    flex-wrap: nowrap;
+    margin-right: calc(var(--pad-x) * -1);
+    margin-left: calc(var(--pad-x) * -1);
+    padding: 0 var(--pad-x);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .al-filters::-webkit-scrollbar,
+  .al-kinds::-webkit-scrollbar {
+    display: none;
+  }
+
+  .al-chip,
+  .al-kind {
+    flex: none;
+    min-height: 40px;
+  }
+
+  .al-chip-sep {
+    flex: none;
+  }
+
+  .al-note {
+    display: none;
+  }
+
+  .al-search input,
+  .al-refresh {
+    min-height: 44px;
+  }
+
+  /* ------------------------------------------------------------ 11. touch targets */
+  .btn-sm {
+    min-height: 36px;
+  }
+
+  .nav-item {
+    min-height: 44px;
+  }
+
+  .icon-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}

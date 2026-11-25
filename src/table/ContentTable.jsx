@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { flexRender, getCoreRowModel, getSortedRowModel, useReactTable } from '@tanstack/react-table';
 import { useTracker } from '../data/TrackerProvider.jsx';
 import { useMonth } from '../data/MonthContext.jsx';
+import { useMediaQuery } from '../data/useMediaQuery.js';
 import { useToast } from '../ui/Toast.jsx';
 import { friendlyError } from '../lib/errors.js';
 import { STATUS_LABELS, STATUS_ORDER, TYPE_LABELS } from '../lib/fields.js';
@@ -10,6 +11,7 @@ import { NotesField } from '../notes/NotePictures.jsx';
 import { PersonSelect } from '../people/PersonSelect.jsx';
 import { Popover } from '../ui/Popover.jsx';
 import { buildColumns } from './columns.jsx';
+import { ItemCards } from './ItemCard.jsx';
 import { NO_PIC } from './useContentFilters.js';
 import { IconPlus, IconSearch } from '../ui/icons.jsx';
 
@@ -76,6 +78,8 @@ export function ContentTable({ view, items, filters, onOpen, onCreate, openId })
   const toast = useToast();
   const { month } = useMonth();
   const f = filters;
+  // phones (update v6, file 03): a list of cards instead of the wide table
+  const phone = useMediaQuery('(max-width: 720px)');
   const [sorting, setSorting] = useState([{ id: 'publish_date', desc: false }]);
   const [notesPop, setNotesPop] = useState(null); // { itemId, anchor }
 
@@ -215,7 +219,19 @@ export function ContentTable({ view, items, filters, onOpen, onCreate, openId })
         )}
       </div>
 
-      <div className="table-wrap content-table-wrap" ref={wrapRef} onScroll={onScroll} data-scrolled={scrolled}>
+      {phone && (
+        <div className="content-cards">
+          <ItemCards
+            items={rows.map((row) => row.original)}
+            onOpen={onOpen}
+            showBrand={view.showBrand}
+            showPic={view.showPic}
+            personName={(id) => t.peopleById[id]?.display_name ?? 'Former member'}
+          />
+          {empty}
+        </div>
+      )}
+      <div className="table-wrap content-table-wrap" ref={wrapRef} onScroll={onScroll} data-scrolled={scrolled} hidden={phone}>
         <table className="table content-table" style={{ minWidth: table.getTotalSize() }}>
           <colgroup>
             {table.getVisibleLeafColumns().map((c) => (

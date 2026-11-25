@@ -353,12 +353,6 @@
   margin-left: var(--s2);
 }
 
-.clock {
-  color: var(--text-dim);
-  font-size: var(--fs-sm);
-  white-space: nowrap;
-}
-
 .page-top {
   position: relative;
 }

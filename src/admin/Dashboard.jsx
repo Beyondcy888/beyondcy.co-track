@@ -8,6 +8,7 @@ import { PageHeader } from '../layout/PageHeader.jsx';
 import { brandNamer, CalendarLegend, MonthCalendar } from '../calendar/MonthCalendar.jsx';
 import { useCalendarMoves } from '../calendar/useCalendarMoves.js';
 import { ItemDrawer } from '../drawer/ItemDrawer.jsx';
+import { reviewHref } from '../lib/control.js';
 import { friendlyError } from '../lib/errors.js';
 import { STATUS_LABELS, STATUS_ORDER, TYPE_LABELS } from '../lib/fields.js';
 import { groupStats, performance } from '../lib/progress.js';
@@ -546,7 +547,7 @@ function DashboardView() {
 
       {t.status === 'ready' && (
         <div className={`dash-body sk-fade-in${stale ? ' is-stale' : ''}`} aria-busy={stale} aria-label={stale ? 'Loading the month' : undefined}>
-          <SummaryBoxes stats={perf.total} month={month} today={today} targetsHref={`/admin/targets?month=${month}`} />
+          <SummaryBoxes stats={perf.total} month={month} today={today} targetsHref={`/admin/targets?month=${month}`} reviewHref={reviewHref()} />
           <BrandCards items={t.items} month={month} />
           <AllBrandsCalendar items={t.items} onOpen={openItem} />
           <PicTable pics={perf.pics} total={perf.total} />
