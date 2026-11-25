@@ -185,21 +185,6 @@ export function PeoplePage() {
     <div className="people-page">
       <PageHeader title="People" />
 
-      <div className="people-intro">
-        <p>
-          A role is access to one tracker. To move someone to another brand, change their role: their row moves to the
-          new group. To remove access, turn Active off (don't delete accounts: their items and history stay theirs).
-        </p>
-        <p className="dim">
-          New accounts are created in the Supabase dashboard (Authentication → Users → Add user). They appear under No
-          role until you give them one. Every change here is recorded in Activity Logs.
-        </p>
-        <p className="dim">
-          The Stakeholder role is for clients: they sign in to the Beyond 360° Dashboard (all brands, read-only) and never
-          see the tracker.
-        </p>
-      </div>
-
       {error && (
         <div className="notice notice-danger" role="alert">
           {error}
