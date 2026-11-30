@@ -1,6 +1,6 @@
 // Beyondcy Tracker service worker (update v4, file 06): push notifications only.
 // No offline caching. The base path comes from this worker's own scope, never written here.
-const SCOPE = self.registration.scope; // e.g. https://beyondcy888.github.io/beyondcy.co-track/
+const SCOPE = self.registration.scope; // e.g. https://track.beyondcy.co/
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));

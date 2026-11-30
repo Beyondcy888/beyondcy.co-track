@@ -1,17 +1,16 @@
-// SITE LINKS: the three Beyondcy sites, kept in ONE place.
-// When the domain is connected (11_CONNECT_DOMAIN.md), only these three lines change, to
-// https://beyondcy.co/, https://dash.beyondcy.co/ and https://track.beyondcy.co/.
+// SITE LINKS: the three Beyondcy sites, kept in ONE place (on their own domain since the
+// domain update; the old github.io links forward here).
 // (The tracker's own links never use these: they come from the router and BASE_URL.)
 // The dashboard repo (beyondcy.co-dash, src/siteLinks.js) has this same file, and the portfolio
 // (beyondcy.co, lib/siteLinks.js) the same list: keep all three in step.
 export const SITE_LINKS = {
-  site: 'https://beyondcy888.github.io/beyondcy.co/',
-  dash: 'https://beyondcy888.github.io/beyondcy.co-dash/',
-  track: 'https://beyondcy888.github.io/beyondcy.co-track/',
+  site: 'https://beyondcy.co/',
+  dash: 'https://dash.beyondcy.co/',
+  track: 'https://track.beyondcy.co/',
 };
 
 // On this computer the three sites are served from ONE address (localhost:5173, the dash repo's
-// `npm run preview:both`), at the same paths as on github.io, so the sign-in is shared the same way.
+// `npm run preview:both`), each in its own folder below, so the sign-in cookie is shared there too.
 const LOCAL_PATHS = {
   site: '/beyondcy.co/',
   dash: '/beyondcy.co-dash/',

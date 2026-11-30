@@ -186,8 +186,8 @@ export function UiProviders({ children }) {
   );
 }
 
-// The router lives under the app's base path (import.meta.env.BASE_URL): "/beyondcy.co-track/"
-// on github.io, "/" locally and on the domain. In-app links use router paths; never hard-code the base.
+// The router lives under the app's base path (import.meta.env.BASE_URL): "/" online and with
+// npm run dev, a sub-folder in the local preview of all three sites. In-app links use router paths; never hard-code the base.
 export default function App() {
   return (
     <BrowserRouter basename={import.meta.env.BASE_URL}>
