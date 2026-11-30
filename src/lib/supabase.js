@@ -16,6 +16,12 @@ if (!url || !key) {
 const host = typeof window !== 'undefined' ? window.location.hostname : '';
 const onBeyondcy = host === 'beyondcy.co' || host.endsWith('.beyondcy.co');
 
+// The shared cookie is "Secure": it only works on https. Until "Enforce HTTPS" is on in the repo's
+// Pages settings, an http:// visit is switched to https:// here (else sign-in never sticks).
+if (onBeyondcy && window.location.protocol === 'http:') {
+  window.location.replace(`https://${window.location.host}${window.location.pathname}${window.location.search}${window.location.hash}`);
+}
+
 // The one and only Supabase client. Import it from here everywhere.
 // Only the project URL and the publishable (anon) key are ever used: RLS protects the data.
 export const supabase = createBrowserClient(url, key, {

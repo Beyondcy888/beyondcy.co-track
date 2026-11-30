@@ -3,7 +3,8 @@ import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './auth/AuthProvider.jsx';
 import { useAuth } from './auth/AuthContext.js';
 import { FullScreenLoading, RequireAdmin, RequireAuth } from './auth/guards.jsx';
-import { OldAuthPage, StakeholderGate } from './auth/routing.jsx';
+import { StakeholderGate } from './auth/routing.jsx';
+import { TempLoginPage, TempResetPasswordPage } from './auth/temp/TempAuthPages.jsx'; // TEMPORARY (30 Nov 2026)
 import { ApiContext } from './data/ApiContext.js';
 import { supabaseApi } from './data/api.js';
 import { AppDataProvider, useAppData } from './data/AppDataProvider.jsx';
@@ -101,8 +102,10 @@ function RoutesInner() {
   return (
     <Routes>
       {/* update v6 (file 05): the login page lives in the portfolio; these old addresses redirect */}
-      <Route path="/login" element={<OldAuthPage page="login" />} />
-      <Route path="/reset-password" element={<OldAuthPage page="reset-password" />} />
+      {/* TEMPORARY (30 Nov 2026): sign-in lives here until beyondcy.co/login works. To undo, put
+          back element={<OldAuthPage page="login" />} / page="reset-password" (from ./auth/routing.jsx). */}
+      <Route path="/login" element={<TempLoginPage />} />
+      <Route path="/reset-password" element={<TempResetPasswordPage />} />
       <Route path="/maintenance-preview" element={<MaintenancePreview />} />
       {DevCheck && (
         <Route

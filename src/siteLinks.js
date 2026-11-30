@@ -28,12 +28,18 @@ export function siteLink(key, path = '') {
 // The ONE login page lives in the portfolio (update v6, file 05). Its pages end with "/" because
 // the portfolio is exported that way (login/index.html): linking to the exact address avoids a
 // redirect on the way.
+// TEMPORARY (30 Nov 2026): beyondcy.co/login is down while GitHub finishes connecting the domain,
+// so the login is back in the TRACKER (track.beyondcy.co/login, src/auth/temp/ in the tracker).
+// To undo: set LOGIN_SITE back to 'site' here AND in the other app's siteLinks.js.
+const LOGIN_SITE = 'track';
+const authPath = (page) => (LOGIN_SITE === 'site' ? `${page}/` : page);
+
 /** The login page; `next` (a full address of this site) is where to come back to after signing in. */
 export function loginLink(next = '') {
-  return siteLink('site', 'login/') + (next ? `?next=${encodeURIComponent(next)}` : '');
+  return siteLink(LOGIN_SITE, authPath('login')) + (next ? `?next=${encodeURIComponent(next)}` : '');
 }
 
 /** The login page for an old link: the same query and hash go along (emailed reset links keep working). */
 export function authPageLink(page, search = '', hash = '') {
-  return siteLink('site', `${page}/`) + search + hash;
+  return siteLink(LOGIN_SITE, authPath(page)) + search + hash;
 }
