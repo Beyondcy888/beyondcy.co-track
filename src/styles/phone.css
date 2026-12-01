@@ -947,7 +947,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* People: who · email · role · active */
+  /* People: who · email · brands here · access · active (v7) */
   .people-table td:nth-child(1),
   .people-table td:nth-child(2) {
     grid-column: 1 / -1;
@@ -966,15 +966,24 @@
     white-space: nowrap;
   }
 
+  .people-table td:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+
   .people-table td:nth-child(3)::before {
-    content: "Role";
+    content: "Brands here";
   }
 
   .people-table td:nth-child(4)::before {
+    content: "Access";
+  }
+
+  .people-table td:nth-child(5)::before {
     content: "Active";
   }
 
-  .people-table .people-role {
+  .people-table .people-role,
+  .people-table .people-access {
     width: 100%;
     min-height: 44px;
   }

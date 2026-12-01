@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useApi } from './ApiContext.js';
+import { useAuth } from '../auth/AuthContext.js';
+import { handlesBrand, peopleOfBrands, staffOfBrand } from '../lib/access.js';
 import { friendlyError } from '../lib/errors.js';
 import { canBeAssigned, isStaff, isTrackerRole } from '../lib/roles.js';
 
@@ -8,20 +10,30 @@ const EMPTY = [];
 const URL_TTL = 3600 * 1000; // signed photo URLs last an hour
 const REFRESH_EARLY = 5 * 60 * 1000; // …and are renewed five minutes before that
 const FOCUS_THROTTLE = 30 * 1000;
+const ACCESS_DEBOUNCE = 400; // set_person_access deletes and inserts rows: one refresh for the lot
 
 const photoKey = (p) => `${p.avatar_path}|${p.avatar_updated_at ?? ''}`;
+const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
 /**
  * Setup data every page needs, loaded once after sign-in:
  * roles (trackers), brands, which brands belong to which tracker, Homy8 pillars,
- * and the people directory: everyone's name, tracker and photo (the `people` view, no emails).
+ * the people directory: everyone's name, tracker, brands and photo (the `people` view, no emails),
+ * and (update v7) the signed-in person's own brands, which decide what they see.
  *
  * Photos (update v3, file 03) live in a private bucket, so each needs a signed URL.
  * They are fetched in ONE batch, cached by path + "updated at", renewed before they expire,
  * and refreshed with the directory when the tab regains focus or a photo changes.
+ *
+ * Live brand changes (v7 §1): brand_members is subscribed. When Admin changes YOUR brands, your
+ * brands, profile and the directory are re-read and `accessVersion` goes up (the shell then says
+ * "Your brands were updated." and leaves a page that is no longer yours). When someone else's
+ * change arrives, the directory is re-read (PIC lists, lanes).
  */
 export function AppDataProvider({ children }) {
   const api = useApi();
+  const { profile, reloadProfile } = useAuth();
+  const profileId = profile?.id ?? null;
   const [state, setState] = useState({
     status: 'loading',
     error: null,
@@ -30,7 +42,10 @@ export function AppDataProvider({ children }) {
     roleBrands: [],
     pillars: [],
     people: [],
+    myBrandIds: [],
+    accessVersion: 0,
   });
+  const myBrandsRef = useRef([]);
   const [photoUrls, setPhotoUrls] = useState({}); // person id → signed URL
   const urlCache = useRef(new Map()); // photoKey → { url, expires }
   const renewTimer = useRef(null);
@@ -81,20 +96,22 @@ export function AppDataProvider({ children }) {
       api.listRoleBrands(),
       api.listPillars(),
       api.listProfiles(),
+      profileId ? api.listMyBrands(profileId) : Promise.resolve({ data: [], error: null }),
     ]);
     const failed = results.find((r) => r.error);
     if (failed) {
       setState((s) => ({ ...s, status: 'error', error: friendlyError(failed.error) }));
       return;
     }
-    const [roles, brands, roleBrands, pillars, people] = results.map((r) => r.data ?? []);
+    const [roles, brands, roleBrands, pillars, people, myBrandIds] = results.map((r) => r.data ?? []);
     lastPeopleLoad.current = Date.now();
     peopleRef.current = people;
-    setState({ status: 'ready', error: null, roles, brands, roleBrands, pillars, people });
+    myBrandsRef.current = myBrandIds;
+    setState((s) => ({ status: 'ready', error: null, roles, brands, roleBrands, pillars, people, myBrandIds, accessVersion: s.accessVersion }));
     signPhotos(people);
-  }, [api, signPhotos]);
+  }, [api, signPhotos, profileId]);
 
-  /** Re-read the directory (after a name, role or photo change, and when the tab comes back). */
+  /** Re-read the directory (after a name, access or photo change, and when the tab comes back). */
   const reloadPeople = useCallback(async () => {
     lastPeopleLoad.current = Date.now();
     const { data, error } = await api.listProfiles();
@@ -104,17 +121,53 @@ export function AppDataProvider({ children }) {
     await signPhotos(data);
   }, [api, signPhotos]);
 
+  /**
+   * Re-read my own brands (v7 §1). When they changed: my profile too (Admin may have made me an
+   * admin, a stakeholder or "no access") and `accessVersion` goes up.
+   */
+  const reloadMyBrands = useCallback(async () => {
+    if (!profileId) return;
+    const { data, error } = await api.listMyBrands(profileId);
+    if (error || !data) return;
+    if (sameSet(data, myBrandsRef.current)) return;
+    myBrandsRef.current = data;
+    setState((s) => ({ ...s, myBrandIds: data, accessVersion: s.accessVersion + 1 }));
+    reloadProfile();
+  }, [api, profileId, reloadProfile]);
+
   useEffect(() => {
     load();
     return () => clearTimeout(renewTimer.current);
   }, [load]);
 
-  // a view can't be subscribed to: refresh names and photos when the tab regains focus
+  // live brand changes: mine → my access; anyone's → the directory (brand_ids in PIC lists, lanes)
+  useEffect(() => {
+    if (!profileId) return undefined;
+    let timer = null;
+    let mine = false;
+    const unsubscribe = api.subscribeBrandMembers((_event, row) => {
+      if (!row?.profile_id || row.profile_id === profileId) mine = true;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const refreshMine = mine;
+        mine = false;
+        reloadPeople();
+        if (refreshMine) reloadMyBrands();
+      }, ACCESS_DEBOUNCE);
+    });
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [api, profileId, reloadPeople, reloadMyBrands]);
+
+  // a view can't be subscribed to: refresh names, photos and brands when the tab regains focus
   useEffect(() => {
     const onBack = () => {
       if (document.visibilityState !== 'visible') return;
       if (Date.now() - lastPeopleLoad.current < FOCUS_THROTTLE) return;
       reloadPeople();
+      reloadMyBrands(); // in case a live update was missed
     };
     window.addEventListener('focus', onBack);
     document.addEventListener('visibilitychange', onBack);
@@ -122,7 +175,9 @@ export function AppDataProvider({ children }) {
       window.removeEventListener('focus', onBack);
       document.removeEventListener('visibilitychange', onBack);
     };
-  }, [reloadPeople]);
+  }, [reloadPeople, reloadMyBrands]);
+
+  const isAdmin = Boolean(profile?.role?.is_admin);
 
   const value = useMemo(() => {
     const rolesById = Object.fromEntries(state.roles.map((r) => [r.id, r]));
@@ -142,6 +197,22 @@ export function AppDataProvider({ children }) {
     const trackers = state.roles.filter(isTrackerRole).sort((a, b) => a.sort_order - b.sort_order);
     // brand id → the tracker (role) it belongs to
     const roleOfBrand = Object.fromEntries(state.roleBrands.map((rb) => [rb.brand_id, rb.role_id]));
+
+    // ---------------------------------------------------------------- brand access (v7)
+    const mine = new Set(state.myBrandIds);
+    const canSeeBrand = (brandId) => isAdmin || mine.has(brandId);
+    /** A tracker's brands this viewer may see: all for Admin, their own for staff. */
+    const visibleBrandsForRole = (roleId) => {
+      const list = brandsByRole[roleId] ?? EMPTY;
+      return isAdmin ? list : list.filter((b) => mine.has(b.id));
+    };
+    /** Trackers with at least one of my brands, by roles.sort_order (Admin: all). */
+    const myTrackers = isAdmin ? trackers : trackers.filter((t) => (brandsByRole[t.id] ?? EMPTY).some((b) => mine.has(b.id)));
+    const staffByBrand = {};
+    for (const b of state.brands) staffByBrand[b.id] = staffOfBrand(state.people, b.id, rolesById);
+    /** Does this person work in this tracker (handle at least one of its brands)? */
+    const worksIn = (person, roleId) => Boolean(person?.brand_ids?.some((b) => roleOfBrand[b] === roleId));
+
     return {
       ...state,
       rolesById,
@@ -150,16 +221,30 @@ export function AppDataProvider({ children }) {
       pillarsByBrand,
       peopleById,
       trackers,
-      /** staff in a tracker role (never admins, stakeholders or people without a role) */
+      /** staff: not admin or stakeholder, with at least one brand (v7) */
       isStaff: (person) => isStaff(person, rolesById),
-      /** who may be assigned to a project: active staff and active admins (v5) */
+      /** who may be assigned to a project: active staff and active admins (v5, v7) */
       canBeAssigned: (person) => canBeAssigned(person, rolesById),
       roleOfBrand,
       photoUrls,
       reload: load,
       reloadPeople,
+      reloadMyBrands,
+      // v7
+      isAdmin,
+      canSeeBrand,
+      visibleBrandsForRole,
+      myTrackers,
+      /** active staff who handle a brand, by name: its PIC choices */
+      staffOf: (brandId) => staffByBrand[brandId] ?? EMPTY,
+      handlesBrand,
+      /** staff (active or not) who handle any of these brands, by name */
+      peopleOfBrands: (brandIds) => peopleOfBrands(state.people, brandIds, rolesById),
+      worksIn,
+      /** the trackers a person works in, by roles.sort_order */
+      trackersOf: (person) => trackers.filter((t) => worksIn(person, t.id)),
     };
-  }, [state, photoUrls, load, reloadPeople]);
+  }, [state, photoUrls, load, reloadPeople, reloadMyBrands, isAdmin]);
 
   return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;
 }

@@ -2,7 +2,8 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './auth/AuthProvider.jsx';
 import { useAuth } from './auth/AuthContext.js';
-import { FullScreenLoading, RequireAdmin, RequireAuth } from './auth/guards.jsx';
+import { BlockedScreen, FullScreenLoading, NO_TRACKER, RequireAdmin, RequireAuth } from './auth/guards.jsx';
+import { landingPath } from './layout/nav.js';
 import { StakeholderGate } from './auth/routing.jsx';
 import { TempLoginPage, TempResetPasswordPage } from './auth/temp/TempAuthPages.jsx'; // TEMPORARY (30 Nov 2026)
 import { ApiContext } from './data/ApiContext.js';
@@ -27,16 +28,28 @@ import { PageHeader } from './layout/PageHeader.jsx';
 // The connection-test page only exists on the dev server (08 §5); it is not in production builds.
 const DevCheck = import.meta.env.DEV ? lazy(() => import('./dev/DevCheck.jsx')) : null;
 
-/** "/" → Admin's Dashboard (09 §9); everyone else goes to their own tracker. */
+/**
+ * "/" → Admin's Dashboard (09 §9). Staff (update v7, 01 §2) land on the last page they used,
+ * if it's still theirs, else the first page of their first tracker.
+ */
 function Home() {
   const { profile } = useAuth();
+  const app = useAppData();
   if (profile.role?.is_admin) return <Dashboard />;
-  return <Navigate to={`/t/${profile.role_id}`} replace />;
+  const to = landingPath(profile.id, { trackers: app.myTrackers, visibleBrandsForRole: app.visibleBrandsForRole, isAdmin: false });
+  if (!to) return <BlockedScreen message={NO_TRACKER} />;
+  return <Navigate to={to} replace />;
 }
 
 function AppDataGate({ children }) {
   const app = useAppData();
+  const { profile } = useAuth();
   if (app.status === 'loading') return <FullScreenLoading />;
+  // a staff role without a single brand (v7): nothing to show yet. (After a live change the
+  // profile is re-read too, and RequireAuth takes over; no flash while it arrives.)
+  if (app.status === 'ready' && app.accessVersion === 0 && !profile?.role?.is_admin && app.myTrackers.length === 0) {
+    return <BlockedScreen message={NO_TRACKER} />;
+  }
   if (app.status === 'error') {
     return (
       <div className="center-screen">

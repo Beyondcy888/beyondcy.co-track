@@ -215,13 +215,13 @@ export function ProjectsProvider({ children }) {
 
   /**
    * The projects a tracker's pages show: for staff, every project they can see (their own);
-   * for Admin, the projects of that tracker's people, plus the ones assigned to this admin
+   * for Admin, the projects of that tracker's people (anyone handling one of its brands, v7), plus the ones assigned to this admin
    * (v5: admins can be assigned, and see their projects in the calendar and This week like staff).
    */
   const forTracker = useCallback(
     (roleId) => {
       if (!isAdmin) return projects;
-      const list = projects.filter((p) => p.assignees.some((id) => id === me || app.peopleById[id]?.role_id === roleId));
+      const list = projects.filter((p) => p.assignees.some((id) => id === me || app.worksIn(app.peopleById[id], roleId)));
       return list.length ? list : EMPTY;
     },
     [isAdmin, projects, app.peopleById, me],

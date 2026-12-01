@@ -21,6 +21,11 @@
 //   - never send revision_count or last_resubmitted_at (the database keeps them)
 //   - nudges are written only through send_nudge() and mark_nudge_seen(); the recipient reads
 //     their own, admins read all (for "Seen")
+// Update v7 (03_DATABASE_V7.md): access is per BRAND
+//   - brand_members (profile_id, brand_id): read your own rows (admins: all); never written
+//     directly, only through set_person_access()
+//   - people.brand_ids: everyone's brands (PIC choosers, lanes, Targets, People)
+//   - profiles.role_id is only a staff member's main tracker now: never use it to decide access
 import { supabase } from '../lib/supabase.js';
 
 const ITEM_SELECT = '*, comments(count)';
@@ -31,7 +36,7 @@ const USER_BANNER_SELECT = 'profile_id, image_path, position_y, updated_at';
 const USER_BANNERS = 'user-banners';
 const NOTE_IMAGES = 'note-images';
 const MAINTENANCE_SELECT = 'site, is_on, starts_at, ends_at, set_by_name, ended_reason, updated_at';
-const PEOPLE_SELECT = 'id, display_name, avatar_path, avatar_updated_at, role_id, role_name, is_admin, is_active';
+const PEOPLE_SELECT = 'id, display_name, avatar_path, avatar_updated_at, role_id, role_name, is_admin, is_active, brand_ids';
 const AVATARS = 'avatars';
 const PROJECT_SELECT = '*, project_assignees(profile_id)';
 const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
@@ -78,8 +83,47 @@ export const supabaseApi = {
   listBrands: () => supabase.from('brands').select('id, name, instagram_handle, sort_order').order('sort_order'),
   listRoleBrands: () => supabase.from('role_brands').select('role_id, brand_id'),
   listPillars: () => supabase.from('brand_pillars').select('brand_id, name, sort_order').order('sort_order'),
-  /** Everyone's name, photo and tracker (the `people` view: every signed-in person may read it; no emails). */
+  /** Everyone's name, photo, main tracker and brands (the `people` view: every signed-in person may read it; no emails). */
   listProfiles: () => supabase.from('people').select(PEOPLE_SELECT).order('display_name'),
+
+  // ------------------------------------------------------------ brand access (v7)
+  /** The brands one person handles → { data: [brand_id] }. Staff can read only their own; admins anyone's. */
+  async listMyBrands(profileId) {
+    const { data, error } = await supabase.from('brand_members').select('brand_id').eq('profile_id', profileId);
+    return { data: data ? data.map((r) => r.brand_id) : null, error };
+  },
+
+  /** Every membership the person may read (Admin: all) → [{ profile_id, brand_id }]. */
+  listBrandMembers: () => supabase.from('brand_members').select('profile_id, brand_id'),
+
+  /**
+   * Admin only: Admin / Stakeholder / Staff (+ at least one brand) / No access, in one step.
+   * The database refuses your own row and explains every refusal in words.
+   */
+  setPersonAccess: (profileId, access, brandIds = []) =>
+    supabase.rpc('set_person_access', { p_profile_id: profileId, p_access: access, p_brand_ids: access === 'staff' ? brandIds : [] }),
+
+  /** Admin: a person's unfinished content (anything not Uploaded) in these brands: the warning before removing a brand. */
+  listUnfinishedFor: (profileId, brandIds) =>
+    brandIds.length
+      ? supabase.from('content_items').select('id, role_id, brand_id, status').eq('pic_id', profileId).in('brand_id', brandIds).neq('status', 'uploaded')
+      : Promise.resolve({ data: [], error: null }),
+
+  /**
+   * Live brand changes. Each person receives their own rows (admins: everyone's); DELETE events
+   * carry only the key (profile_id, brand_id). onChange(event, row); returns an unsubscribe.
+   */
+  subscribeBrandMembers(onChange) {
+    const channel = supabase
+      .channel(`brand-members-${Math.random().toString(36).slice(2, 8)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'brand_members' }, (p) =>
+        onChange(p.eventType, p.eventType === 'DELETE' ? p.old : p.new),
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  },
 
   // ------------------------------------------------------------ profile photos (private bucket `avatars`)
   /** Signed URLs (1 hour) for many photos in one request → { data: { [path]: url } }. */
@@ -232,7 +276,7 @@ export const supabaseApi = {
     return query;
   },
 
-  /** pic_id only when Admin must choose one (Behomy); otherwise the database decides. */
+  /** pic_id only when Admin must choose one (a brand with several staff, v7); otherwise the database decides. */
   createItem: ({ roleId, brandId, publishDate = null, picId = null }) =>
     one(
       supabase

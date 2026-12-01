@@ -1,5 +1,6 @@
 // The mock's computeItem() must behave like content_items_before_write() in
-// 07_update_v4.sql: every local check of the review flow runs against it.
+// 07_update_v4.sql (brand access and PIC per brand since 12_update_v7.sql): every local check
+// of the review flow runs against it.
 import { describe, expect, it } from 'vitest';
 import { blankItem, computeItem, createStore, sendNudge } from './store.js';
 
@@ -91,7 +92,36 @@ describe('mock status trigger (mirrors 07_update_v4.sql)', () => {
 
   it('maintenance: a locked tracker refuses every change', () => {
     const { row } = run([]);
-    expect(computeItem(store, { ...row, caption: 'x' }, row, dika, { locked: true }).error).toBe("You don't have access to this tracker.");
+    expect(computeItem(store, { ...row, caption: 'x' }, row, dika, { locked: true }).error).toBe("You don't have access to this brand.");
+  });
+
+  it('v7: access and PIC per brand', () => {
+    const ilyas = store.people.find((p) => p.id === 'u-ilyas');
+    const zaki = store.people.find((p) => p.id === 'u-zaki');
+    const item = (roleId, brandId, extra = {}) => ({ ...blankItem(), id: `v7-${brandId}`, role_id: roleId, brand_id: brandId, ...FILLED, ...extra });
+    // Ilyas has only Corvel inside Behomy
+    expect(computeItem(store, item('behomy', 'hoteru'), null, ilyas).error).toBe("You don't have access to this brand.");
+    expect(computeItem(store, item('behomy', 'corvel'), null, ilyas).row.pic_id).toBe('u-ilyas');
+    // Dika has Beefix + Homy8: both work, Behomy doesn't
+    expect(computeItem(store, item('homy8', 'homy8', { content_pillars: ['Design'] }), null, dika).row.pic_id).toBe('u-dika');
+    expect(computeItem(store, item('behomy', 'behomy'), null, dika).error).toBe("You don't have access to this brand.");
+    // Admin: Beefix has one staff member (picked automatically), Homy8 has two (Admin must choose)
+    expect(computeItem(store, item('beefix', 'beefix'), null, admin).row.pic_id).toBe('u-dika');
+    expect(computeItem(store, item('homy8', 'homy8', { content_pillars: ['Design'] }), null, admin).error).toBe('Choose the PIC for this content.');
+    expect(computeItem(store, item('homy8', 'homy8', { content_pillars: ['Design'], pic_id: 'u-zaki' }), null, admin).row.pic_id).toBe('u-zaki');
+    // the PIC must handle the brand; moving content to a brand its PIC doesn't handle is refused
+    expect(computeItem(store, item('homy8', 'homy8', { content_pillars: ['Design'], pic_id: 'u-arum' }), null, admin).error).toBe(
+      'The PIC must be an active staff member who handles this brand.',
+    );
+    const corvel = computeItem(store, item('behomy', 'corvel', { pic_id: 'u-ilyas' }), null, admin).row;
+    expect(computeItem(store, { ...corvel, brand_id: 'hoteru' }, corvel, admin).error).toBe('The PIC must be an active staff member who handles this brand.');
+    expect(computeItem(store, { ...corvel, brand_id: 'hoteru', pic_id: 'u-anne' }, corvel, admin).row.pic_id).toBe('u-anne');
+    // the new trackers: Zaki is the only one on ARKI (picked for Admin) and is PIC of their own Everue content
+    expect(computeItem(store, item('arki', 'arki'), null, admin).row.pic_id).toBe('u-zaki');
+    expect(computeItem(store, item('everue', 'everue'), null, zaki).row.pic_id).toBe('u-zaki');
+    // a brand nobody handles: Admin can't create content there until someone gets it in People
+    const empty = { ...store, brandMembers: store.brandMembers.filter((m) => m.brand_id !== 'athero') };
+    expect(computeItem(empty, item('athero', 'athero'), null, admin).error).toBe('Choose the PIC for this content.');
   });
 
   it('v6: counts the revision rounds and stamps a resubmission; the app can set neither', () => {

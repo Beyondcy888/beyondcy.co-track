@@ -101,7 +101,7 @@ function AllBrandsCalendar({ items, onOpen }) {
   const projects = useMemo(() => {
     if ((f.type && f.type !== 'project') || f.brand || f.status || f.pic === NO_PIC) return [];
     return ps.projects.filter(
-      (p) => (!f.tracker || p.assignees.some((id) => app.peopleById[id]?.role_id === f.tracker)) && (!f.pic || p.assignees.includes(f.pic)),
+      (p) => (!f.tracker || p.assignees.some((id) => app.worksIn(app.peopleById[id], f.tracker))) && (!f.pic || p.assignees.includes(f.pic)),
     );
   }, [ps.projects, f, app.peopleById]);
 
@@ -498,7 +498,7 @@ function DashboardView() {
           month,
           today,
         }),
-        people: app.people.filter((p) => p.role_id === role.id && p.is_active).map((p) => p.id),
+        people: app.peopleOfBrands(app.brandsForRole(role.id).map((b) => b.id)).filter((p) => p.is_active).map((p) => p.id),
         brands: app.brandsForRole(role.id).map((b) => b.name),
       })),
     [app, t.items, t.targets, month, today],
@@ -527,7 +527,8 @@ function DashboardView() {
   );
 
   const stale = t.status === 'ready' && t.loadedMonth !== month;
-  const unassigned = app.people.filter((p) => !p.role_id && p.is_active).length;
+  // v7: active accounts with no access yet (not admin or stakeholder, and no brands)
+  const unassigned = app.people.filter((p) => p.is_active && !p.role_id).length;
 
   return (
     <div className="dashboard">
@@ -561,7 +562,7 @@ function DashboardView() {
             {unassigned > 0 && (
               <p className="choose-note">
                 {unassigned === 1 ? 'One person has' : `${unassigned} people have`} no tracker yet.{' '}
-                <Link to="/admin/people">Give them a role in People</Link>.
+                <Link to="/admin/people">Give them access in People</Link>.
               </p>
             )}
           </section>

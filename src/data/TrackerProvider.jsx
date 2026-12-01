@@ -169,6 +169,15 @@ export function TrackerProvider({ roleId = null, month = null, scope = null, chi
     };
   }, [api, roleId, load, upsert, remove, refreshCounts]);
 
+  // v7: my brands changed (Admin, live): re-read, so a new brand's content appears
+  const accessVersion = app.accessVersion;
+  const seenAccess = useRef(accessVersion);
+  useEffect(() => {
+    if (seenAccess.current === accessVersion) return;
+    seenAccess.current = accessVersion;
+    load({ quiet: true });
+  }, [accessVersion, load]);
+
   // dashboard: a new month means a new slice of items
   useEffect(() => {
     if (all && !attention && loadedMonth && month !== loadedMonth) load({ quiet: true, reportErrors: true });
@@ -321,17 +330,24 @@ export function TrackerProvider({ roleId = null, month = null, scope = null, chi
   }, []);
 
   const role = roleId ? app.rolesById[roleId] : null;
-  const brands = roleId ? app.brandsForRole(roleId) : app.brands;
-  // the page's tracker; without one (the Admin Dashboard) everyone except stakeholders (v5)
+  // v7: only the tracker's brands this viewer has (Admin: all of them)
+  const { visibleBrandsForRole, canSeeBrand, peopleOfBrands } = app;
+  const brands = useMemo(() => (roleId ? visibleBrandsForRole(roleId) : app.brands), [roleId, visibleBrandsForRole, app.brands]);
+  // the people who handle the page's tracker brands (v7); without a tracker (the Admin Dashboard)
+  // everyone except stakeholders (v5)
   const team = useMemo(
-    () => (roleId ? app.people.filter((p) => p.role_id === roleId) : app.people.filter((p) => p.role_id !== STAKEHOLDER)),
-    [app.people, roleId],
+    () => (roleId ? peopleOfBrands(brands.map((b) => b.id)) : app.people.filter((p) => p.role_id !== STAKEHOLDER)),
+    [app.people, roleId, brands, peopleOfBrands],
   );
-  const itemsById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
-  /** The active people of a tracker: who can be an item's PIC. */
+  // the database already returns only my brands' rows; this keeps the screen right in the moment
+  // between a live brand change and the re-read (Admin: everything)
+  const shownItems = useMemo(() => (app.isAdmin ? items : items.filter((i) => canSeeBrand(i.brand_id))), [items, app.isAdmin, canSeeBrand]);
+  const shownTargets = useMemo(() => (app.isAdmin ? targets : targets.filter((r) => canSeeBrand(r.brand_id))), [targets, app.isAdmin, canSeeBrand]);
+  const itemsById = useMemo(() => new Map(shownItems.map((i) => [i.id, i])), [shownItems]);
+  /** The active staff of a tracker (anyone handling one of its brands). */
   const membersOf = useCallback(
-    (rid) => app.people.filter((p) => p.role_id === rid && p.is_active).sort((a, b) => a.display_name.localeCompare(b.display_name)),
-    [app.people],
+    (rid) => peopleOfBrands(app.brandsForRole(rid).map((b) => b.id)).filter((p) => p.is_active),
+    [peopleOfBrands, app],
   );
 
   const value = useMemo(
@@ -342,6 +358,8 @@ export function TrackerProvider({ roleId = null, month = null, scope = null, chi
       brands,
       team,
       membersOf,
+      /** v7: active staff who handle a brand: the PIC choices for its content */
+      staffOf: app.staffOf,
       brandsForRole: app.brandsForRole,
       rolesById: app.rolesById,
       pillarsByBrand: app.pillarsByBrand,
@@ -349,9 +367,9 @@ export function TrackerProvider({ roleId = null, month = null, scope = null, chi
       peopleById: app.peopleById,
       me: profile?.id,
       isAdmin: Boolean(profile?.role?.is_admin),
-      items,
+      items: shownItems,
       itemsById,
-      targets,
+      targets: shownTargets,
       status,
       error,
       live,
@@ -372,8 +390,8 @@ export function TrackerProvider({ roleId = null, month = null, scope = null, chi
       api,
     }),
     [
-      roleId, all, role, brands, team, membersOf, app.brandsForRole, app.rolesById, app.pillarsByBrand, app.brandsById,
-      app.peopleById, profile, items, itemsById, targets, status, error, live, loadedMonth, load,
+      roleId, all, role, brands, team, membersOf, app.staffOf, app.brandsForRole, app.rolesById, app.pillarsByBrand, app.brandsById,
+      app.peopleById, profile, shownItems, itemsById, shownTargets, status, error, live, loadedMonth, load,
       createItem, updateItem, moveItem, deleteItem, updateTargetNote, addComment, deleteComment, onCommentEvent,
       approveItem, markItemDone, moveBackToDone, requestRevision, api,
     ],

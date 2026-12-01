@@ -346,8 +346,10 @@ export function PicField({ item, onSaved }) {
     );
   }
 
-  const members = t.membersOf(item.role_id);
+  // v7 §4: the active staff who handle the item's brand (the database refuses anyone else)
+  const members = t.staffOf(item.brand_id);
   const formerPic = item.pic_id && !members.some((m) => m.id === item.pic_id);
+  const brandName = t.brandsById[item.brand_id]?.name ?? 'this brand';
 
   async function change(next) {
     if (!next) return;
@@ -366,7 +368,13 @@ export function PicField({ item, onSaved }) {
       id={id}
       label="PIC"
       error={error}
-      hint={item.pic_id ? 'Whose target this content counts toward.' : 'Needs a PIC: it counts toward no one until you choose.'}
+      hint={
+        members.length === 0
+          ? `Nobody handles ${brandName} yet. Give someone this brand in People.`
+          : item.pic_id
+            ? 'Whose target this content counts toward.'
+            : 'Needs a PIC: it counts toward no one until you choose.'
+      }
     >
       <PersonSelect
         id={id}
@@ -381,10 +389,120 @@ export function PicField({ item, onSaved }) {
         width={300}
         options={[
           ...(item.pic_id ? [] : [{ value: '', label: 'Choose a PIC', disabled: true }]),
-          ...(formerPic ? [{ value: item.pic_id, label: currentName, personId: item.pic_id, hint: '(no longer in this tracker)', disabled: true }] : []),
+          ...(formerPic ? [{ value: item.pic_id, label: currentName, personId: item.pic_id, hint: `(doesn't handle ${brandName})`, disabled: true }] : []),
           ...members.map((p) => ({ value: p.id, label: p.display_name, personId: p.id })),
         ]}
       />
+    </Field>
+  );
+}
+
+/**
+ * The brand, within the item's tracker (v7 §4): the PIC must handle the brand.
+ *   - the PIC handles the new brand (or there is no PIC yet): it just saves
+ *   - Admin, and the PIC doesn't: choose the new PIC in the same step (pre-selected when only
+ *     one person handles that brand), then "Move"; brand and PIC are saved together
+ *   - staff can't pick a brand the PIC doesn't handle (the option says why)
+ * `options` are the brands this viewer may choose from.
+ */
+export function BrandField({ item, options, onSaved }) {
+  const t = useTracker();
+  const id = useId();
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState(null); // { brandId, pic }: Admin choosing the PIC for a new brand
+  const picHandles = (brandId) => !item.pic_id || t.staffOf(brandId).some((p) => p.id === item.pic_id);
+  const picName = item.pic_id ? t.peopleById[item.pic_id]?.display_name ?? 'The PIC' : null;
+  const nameOf = (brandId) => t.brandsById[brandId]?.name ?? brandId;
+
+  async function save(patch) {
+    setBusy(true);
+    const result = await t.updateItem(item.id, patch);
+    setBusy(false);
+    if (result.error) {
+      setError(friendlyError(result.error));
+      return;
+    }
+    setError(null);
+    setPending(null);
+    onSaved?.();
+  }
+
+  function change(e) {
+    const next = e.target.value;
+    setError(null);
+    if (next === item.brand_id) {
+      setPending(null);
+      return;
+    }
+    if (picHandles(next)) {
+      setPending(null);
+      save({ brand_id: next });
+      return;
+    }
+    const staff = t.staffOf(next);
+    if (!staff.length) {
+      setPending(null);
+      setError(`Nobody handles ${nameOf(next)} yet. Give someone this brand in People first.`);
+      return;
+    }
+    setPending({ brandId: next, pic: staff.length === 1 ? staff[0].id : '' });
+  }
+
+  const staff = pending ? t.staffOf(pending.brandId) : [];
+
+  return (
+    <Field id={id} label="Brand" error={error}>
+      <select
+        id={id}
+        className="select"
+        value={pending?.brandId ?? item.brand_id}
+        onChange={change}
+        disabled={busy}
+        aria-invalid={error ? 'true' : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+      >
+        {options.map((b) => {
+          const blocked = !t.isAdmin && !picHandles(b.id);
+          return (
+            <option key={b.id} value={b.id} disabled={blocked}>
+              {b.name}
+              {blocked ? ` (${picName} doesn't handle it)` : ''}
+            </option>
+          );
+        })}
+      </select>
+      {pending && (
+        <div className="brand-move" role="group" aria-label={`PIC for ${nameOf(pending.brandId)}`}>
+          <p className="field-hint">
+            {picName} doesn't handle {nameOf(pending.brandId)}. Choose its PIC:
+          </p>
+          <PersonSelect
+            label={`PIC for ${nameOf(pending.brandId)}`}
+            variant="field"
+            value={pending.pic}
+            onChange={(pic) => setPending((p) => ({ ...p, pic }))}
+            width={300}
+            options={[
+              ...(pending.pic ? [] : [{ value: '', label: 'Choose a PIC', disabled: true }]),
+              ...staff.map((p) => ({ value: p.id, label: p.display_name, personId: p.id })),
+            ]}
+          />
+          <div className="brand-move-actions">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPending(null)} disabled={busy}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={busy || !pending.pic}
+              onClick={() => save({ brand_id: pending.brandId, pic_id: pending.pic })}
+            >
+              Move to {nameOf(pending.brandId)}
+            </button>
+          </div>
+        </div>
+      )}
     </Field>
   );
 }

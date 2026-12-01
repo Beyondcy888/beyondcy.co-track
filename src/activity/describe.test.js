@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { describeLogEntry, kindOf, minutesText, whoOf } from './describe.js';
 
 const ctx = {
-  brandName: (id) => ({ behomy: 'Behomy', beefix: 'Beefix' })[id] ?? id,
+  brandName: (id) => ({ behomy: 'Behomy', beefix: 'Beefix', homy8: 'Homy8' })[id] ?? id,
   personName: (id) => ({ 'u-arum': 'Arum', 'u-dika': 'Dika' })[id],
   roleName: (id) => ({ beefix: 'Beefix', homy8: 'Homy8' })[id] ?? id,
   deletedItems: new Set(['gone']),
@@ -36,6 +36,12 @@ describe('Activity Logs wording', () => {
   it('people and targets, in plain words', () => {
     const role = describeLogEntry(entry('person_updated', { role_id: { old: 'beefix', new: 'homy8' }, profile_id: 'u-dika' }, { summary: 'Dika', actor_name: 'Admin Beyondcy' }), ctx);
     expect(sentence(role)).toBe("changed Dika's role from Beefix to Homy8");
+    // v7: set_person_access() logs the brands
+    const brands = describeLogEntry(entry('person_updated', { profile_id: 'u-dika', brands: { old: ['beefix'], new: ['beefix', 'homy8'] } }, { summary: 'Dika', item_id: null }), ctx);
+    expect(sentence(brands)).toBe("changed Dika's brands from Beefix to Beefix, Homy8");
+    expect(brands.details.find((d) => d.label === 'Brands')).toMatchObject({ old: 'Beefix', new: 'Beefix, Homy8' });
+    const removed = describeLogEntry(entry('person_updated', { profile_id: 'u-dika', brands: { old: ['beefix'], new: [] } }, { summary: 'Dika', item_id: null }), ctx);
+    expect(sentence(removed)).toBe("changed Dika's brands from Beefix to no brands");
     const target = describeLogEntry(
       entry('target_set', { brand_id: 'behomy', profile_id: 'u-arum', reels: { old: null, new: 7 }, feed: { old: null, new: 12 }, note: { old: null, new: null } }, { summary: 'November 2026', item_id: null }),
       ctx,

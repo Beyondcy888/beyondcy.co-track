@@ -244,10 +244,10 @@ export function DashboardSkeleton({ month }) {
         <div className="section-head">
           <SkeletonLine width={90} size="lg" />
         </div>
-        <div className="brand-cards sk-brand-cards" style={{ '--count': 9 }}>
-          {Array.from({ length: 9 }, (_, i) => (
+        <div className="brand-cards sk-brand-cards" style={{ '--count': 12 }}>
+          {Array.from({ length: 12 }, (_, i) => (
             <div key={i} className="sk-brand-card">
-              <SkeletonCircle size={44} />
+              <SkeletonCircle size={24} />
               <div className="sk-row-lines">
                 <SkeletonLine width="70%" size="sm" />
                 <SkeletonLine width="44%" size="lg" />

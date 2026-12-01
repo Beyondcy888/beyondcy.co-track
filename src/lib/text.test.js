@@ -38,7 +38,7 @@ describe('errors', () => {
   });
   it('turns RLS refusals into the access message', () => {
     expect(friendlyError({ code: '42501', message: 'new row violates row-level security policy for table "content_items"' })).toBe(
-      "You don't have access to this tracker.",
+      "You don't have access to this brand.",
     );
   });
   it('maps sign-in errors', () => {

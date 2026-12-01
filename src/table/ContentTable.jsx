@@ -71,9 +71,10 @@ function NotesPopover({ itemId, anchor, onClose }) {
  * The content table (02 §2): the selected month plus items with no date, filterable,
  * sortable; click a row for the drawer. Text wraps and rows grow (v4, 02 §1).
  * `filters` comes from useContentFilters() on the page: the status board uses the same ones.
- * `items` are the page's items (for the PIC filter's list of people).
+ * `items` are the page's items (for the PIC filter's list of people); `people` the staff who
+ * handle the page's brands (v7).
  */
-export function ContentTable({ view, items, filters, onOpen, onCreate, openId }) {
+export function ContentTable({ view, items, people: pagePeople = [], filters, onOpen, onCreate, openId }) {
   const t = useTracker();
   const toast = useToast();
   const { month } = useMonth();
@@ -98,17 +99,17 @@ export function ContentTable({ view, items, filters, onOpen, onCreate, openId })
     [view.showBrand, view.showPic, showPillars, t.isAdmin, t.brandsById, t.peopleById],
   );
 
-  // PIC filter: photo + name for everyone active in the tracker or named on an item
+  // PIC filter: photo + name for everyone active who handles the page's brands (v7), or named on an item
   const picOptions = useMemo(() => {
     if (!view.showPic) return [];
-    const ids = new Set([...t.team.filter((p) => p.is_active).map((p) => p.id), ...items.filter((i) => i.pic_id).map((i) => i.pic_id)]);
+    const ids = new Set([...pagePeople.filter((p) => p.is_active).map((p) => p.id), ...items.filter((i) => i.pic_id).map((i) => i.pic_id)]);
     const people = [...ids]
       .map((id) => ({ value: id, label: t.peopleById[id]?.display_name ?? 'Former member', personId: id }))
       .sort((a, b) => a.label.localeCompare(b.label));
     const options = [{ value: '', label: 'Every PIC' }, ...people];
     if (items.some((i) => !i.pic_id)) options.push({ value: NO_PIC, label: 'Needs a PIC', tone: 'warn' });
     return options;
-  }, [view.showPic, t.team, t.peopleById, items]);
+  }, [view.showPic, pagePeople, t.peopleById, items]);
 
   const inlineSave = async (item, patch) => {
     const result = await t.updateItem(item.id, patch);

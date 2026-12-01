@@ -1,6 +1,8 @@
-import { useEffect } from 'react';
-import { Outlet, useNavigate } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useApi } from '../data/ApiContext.js';
+import { useAppData } from '../data/AppDataProvider.jsx';
+import { useToast } from '../ui/Toast.jsx';
 import { MonthProvider } from '../data/MonthContext.jsx';
 import { AttentionProvider } from '../control/AttentionProvider.jsx';
 import { NudgeProvider } from '../nudge/NudgeProvider.jsx';
@@ -20,6 +22,29 @@ function PushHooks() {
   return null;
 }
 
+/**
+ * Update v7 (01 §1): Admin changed my brands while I'm in the app. The data is already re-read
+ * (AppDataProvider); here the person is told, and a tracker page that is no longer theirs is
+ * left for their first available page ("/" picks it). A brand page of a tracker they still have
+ * sends itself back to the tracker (pages/view.js).
+ */
+function AccessWatcher() {
+  const app = useAppData();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const seen = useRef(app.accessVersion);
+  const { accessVersion, myTrackers } = app;
+  useEffect(() => {
+    if (seen.current === accessVersion) return;
+    seen.current = accessVersion;
+    toast('Your brands were updated.');
+    const m = /^\/t\/([^/]+)/.exec(location.pathname);
+    if (m && !myTrackers.some((t) => t.id === m[1])) navigate('/', { replace: true });
+  }, [accessVersion, myTrackers, location.pathname, navigate, toast]);
+  return null;
+}
+
 export function Shell() {
   const sidebar = useSidebarController();
   const state = sidebar.pinned ? 'pinned' : 'hidden';
@@ -30,6 +55,7 @@ export function Shell() {
         <AttentionProvider>
           <NudgeProvider>
             <PushHooks />
+            <AccessWatcher />
             <a className="skip-link" href="#main">
               Skip to content
             </a>

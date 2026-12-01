@@ -5,6 +5,7 @@ import { useAppData } from '../data/AppDataProvider.jsx';
 import { useMaintenance } from '../maintenance/MaintenanceProvider.jsx';
 import { useAttentionCount } from '../control/AttentionProvider.jsx';
 import { NotificationsSwitch } from '../push/NotificationsSwitch.jsx';
+import { accessSummary } from '../lib/access.js';
 import { trackerPages } from './nav.js';
 import { useSidebar } from './sidebarState.js';
 import { AvatarEditor } from '../people/AvatarEditor.jsx';
@@ -40,6 +41,46 @@ function NavItem({ to, end, label, icon, initial, className = '', badge = null, 
         </span>
       )}
     </NavLink>
+  );
+}
+
+/**
+ * Trackers as expandable sections (Admin's "Trackers"; staff with brands in 2+ trackers, v7):
+ * the open tracker shows its pages underneath.
+ */
+function TrackerList({ trackers, pagesFor, currentRoleId }) {
+  return (
+    <ul className="nav-wide">
+      {trackers.map((t) => {
+        const pages = pagesFor(t);
+        const active = t.id === currentRoleId;
+        const hasSub = pages.length > 1;
+        return (
+          <li key={t.id}>
+            <Link
+              to={pages.length === 1 ? pages[0].to : `/t/${t.id}`}
+              className={`nav-item nav-tracker${active ? ' is-open' : ''}`}
+              aria-current={active && !hasSub ? 'page' : undefined}
+              title={t.name}
+            >
+              <span className="nav-icon" aria-hidden="true">
+                <span className={`nav-dot${active ? ' is-active' : ''}`} />
+              </span>
+              <span className="nav-label">{t.name}</span>
+            </Link>
+            {active && hasSub && (
+              <ul className="nav-sub">
+                {pages.map((p) => (
+                  <li key={p.to}>
+                    <NavItem {...p} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -81,14 +122,20 @@ export function Sidebar() {
 
   const isAdmin = Boolean(profile?.role?.is_admin);
   const currentRoleId = match?.params.roleId ?? null;
-  const myRole = app.rolesById[profile?.role_id];
   const { openDrawer } = sb;
 
   // a page change closes the phone drawer
   useEffect(() => openDrawer(false), [location.pathname, openDrawer]);
 
-  const currentRole = isAdmin ? app.rolesById[currentRoleId] : myRole;
-  const currentPages = currentRole ? trackerPages(currentRole, app.brandsForRole(currentRole.id), isAdmin) : [];
+  // v7: staff see every tracker holding one of their brands, and inside it only their brands
+  const pagesFor = (role) => trackerPages(role, app.visibleBrandsForRole(role.id), isAdmin);
+  const mine = app.myTrackers;
+  const openRole = app.rolesById[currentRoleId] && mine.some((t) => t.id === currentRoleId) ? app.rolesById[currentRoleId] : null;
+  const currentRole = isAdmin ? openRole : openRole ?? (mine.length === 1 ? mine[0] : null);
+  const currentPages = currentRole ? pagesFor(currentRole) : [];
+  // the footer's second line: the role for Admin and stakeholders, the brands for staff (v7)
+  const me = app.peopleById[profile?.id];
+  const roleLine = isAdmin || !me ? profile?.role?.name : accessSummary(me, app);
 
   return (
     <>
@@ -165,37 +212,7 @@ export function Sidebar() {
               <NavItem to="/admin/activity" label="Activity Logs" icon="activity" />
 
               <p className="nav-section nav-wide">Trackers</p>
-              <ul className="nav-wide">
-                {app.trackers.map((t) => {
-                  const pages = trackerPages(t, app.brandsForRole(t.id), true);
-                  const active = t.id === currentRoleId;
-                  const hasSub = pages.length > 1;
-                  return (
-                    <li key={t.id}>
-                      <Link
-                        to={`/t/${t.id}`}
-                        className={`nav-item nav-tracker${active ? ' is-open' : ''}`}
-                        aria-current={active && !hasSub ? 'page' : undefined}
-                        title={t.name}
-                      >
-                        <span className="nav-icon" aria-hidden="true">
-                          <span className={`nav-dot${active ? ' is-active' : ''}`} />
-                        </span>
-                        <span className="nav-label">{t.name}</span>
-                      </Link>
-                      {active && hasSub && (
-                        <ul className="nav-sub">
-                          {pages.map((p) => (
-                            <li key={p.to}>
-                              <NavItem {...p} />
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
+              <TrackerList trackers={app.trackers} pagesFor={pagesFor} currentRoleId={currentRoleId} />
 
               {/* icon rail: only the open tracker's pages */}
               {currentPages.length > 0 && (
@@ -223,15 +240,37 @@ export function Sidebar() {
                 </span>
               </a>
             </>
-          ) : (
+          ) : mine.length === 1 ? (
             <>
-              {myRole && <p className="nav-section nav-wide">{myRole.name}</p>}
+              <p className="nav-section nav-wide">{mine[0].name}</p>
               <ul>
                 {currentPages.map((p) => (
                   <li key={p.to}>
                     <NavItem {...p} />
                   </li>
                 ))}
+              </ul>
+            </>
+          ) : (
+            // brands in 2+ trackers (v7 §2): each tracker is its own section, like Admin's list
+            <>
+              <p className="nav-section nav-wide">Your trackers</p>
+              <TrackerList trackers={mine} pagesFor={pagesFor} currentRoleId={currentRoleId} />
+              {/* icon rail: the open tracker's pages, and one link for each other tracker */}
+              <ul className="nav-rail">
+                {mine.map((t) =>
+                  t.id === currentRole?.id ? (
+                    currentPages.map((p) => (
+                      <li key={p.to}>
+                        <NavItem {...p} />
+                      </li>
+                    ))
+                  ) : (
+                    <li key={t.id}>
+                      <NavItem to={`/t/${t.id}`} label={t.name} icon="brand" initial={t.name.charAt(0)} />
+                    </li>
+                  ),
+                )}
               </ul>
             </>
           )}
@@ -244,7 +283,9 @@ export function Sidebar() {
           <div className="who">
             <span className="who-name truncate">{profile?.display_name}</span>
             <span className="who-role">
-              <span className="truncate">{profile?.role?.name}</span>
+              <span className="truncate" title={roleLine}>
+                {roleLine}
+              </span>
               <span aria-hidden="true"> · </span>
               <button type="button" className="link-btn who-signout" onClick={signOut}>
                 Sign out

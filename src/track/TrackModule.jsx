@@ -149,10 +149,14 @@ function BrandLine({ items, brands, targets, month }) {
  *   Excel brand page: that brand · that brand only
  *   Behomy My work:   my total (PIC = me) · one lane per brand I have a target or uploads for
  *   Behomy Master:    team total · one lane per PIC, plus "By brand"
- *   Behomy brand page (v6): that brand · one lane per person with a target or content for it
+ *   Behomy brand page (v6): that brand · one lane per person who handles it (v7)
+ *   A brand with 2+ staff (v7, e.g. Homy8 with Zaki + Dika): that brand · one lane per person
+ * Every number covers only the brands the page shows AND the viewer has (v7): `items` are the
+ * page's, the tracker's items and targets are already limited to the viewer's brands, and lanes
+ * count each person only on the page's brands. `people` are the staff who handle those brands.
  * `aside` is the this-week reminder (update v3, 05 §2): it sits in the empty area on the right.
  */
-export function TrackModule({ view, items, aside = null }) {
+export function TrackModule({ view, items, people = [], aside = null }) {
   const t = useTracker();
   const { month } = useMonth();
   const today = useToday();
@@ -163,16 +167,20 @@ export function TrackModule({ view, items, aside = null }) {
   const { head, lanes, team, needPic } = useMemo(() => {
     // the same numbers as the four summary boxes above (05 §1): one function for both
     const headStats = pageStats({ view, items, allItems: t.items, targets: t.targets, me: t.me, month, today });
+    const brandIds = new Set(view.laneBrands.map((b) => b.id));
+    const pageTargets = t.targets.filter((r) => brandIds.has(r.brand_id));
+    const active = people.filter((p) => p.is_active).map((p) => p.id);
+    // someone who no longer handles the brand keeps their name on last month's lane
+    const nameOf = (id) => t.peopleById[id]?.display_name;
     let list;
     if (view.lanes === 'brands') {
-      list = brandLanes({ items, brands: view.laneBrands, targets: t.targets, month, today });
+      list = brandLanes({ items, brands: view.laneBrands, targets: pageTargets, month, today });
     } else if (view.lanes === 'me') {
-      list = myBrandLanes({ items: t.items, brands: t.brands, targets: t.targets, me: t.me, month, today });
+      list = myBrandLanes({ items: t.items, brands: view.laneBrands, targets: pageTargets, me: t.me, month, today });
     } else if (view.lanes === 'brandPeople') {
-      const brandIds = new Set(view.laneBrands.map((b) => b.id));
-      list = brandPeopleLanes({ items, people: t.team, targets: t.targets.filter((r) => brandIds.has(r.brand_id)), month, today });
+      list = brandPeopleLanes({ items, people, targets: pageTargets, month, today, always: active, nameOf });
     } else {
-      list = personLanes({ items: t.items, people: t.team, targets: t.targets, month, today });
+      list = personLanes({ items: t.items.filter((i) => brandIds.has(i.brand_id)), people, targets: pageTargets, month, today, nameOf });
     }
     return {
       head: headStats,
@@ -180,7 +188,7 @@ export function TrackModule({ view, items, aside = null }) {
       team: view.teamLine ? groupStats({ items: t.items, targetRows: t.targets, month, today }) : null,
       needPic: needPicCount(view.lanes === 'people' ? t.items : items, month),
     };
-  }, [view, items, t.items, t.team, t.targets, t.brands, t.me, month, today]);
+  }, [view, items, people, t.items, t.targets, t.peopleById, t.me, month, today]);
 
   // the one orchestrated moment: dots fill and rings draw when the page (or month) loads
   useLayoutEffect(() => animateTrack(ref.current), [view.key, month]);
@@ -307,7 +315,7 @@ export function TrackModule({ view, items, aside = null }) {
 
       {!singleLane && noTargetBox && <p className="no-target">{noTarget}</p>}
 
-      {view.extras && <BrandLine items={t.items} brands={t.brands} targets={t.targets} month={month} />}
+      {view.extras && <BrandLine items={t.items} brands={view.laneBrands} targets={t.targets} month={month} />}
     </section>
   );
 }

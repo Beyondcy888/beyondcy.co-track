@@ -73,8 +73,14 @@ function deletedItemPreview(row, ctx) {
   return rows;
 }
 
+/** v7: set_person_access() logs { brands: { old: [ids], new: [ids] } } → "Beefix, Homy8" (or "no brands"). */
+export function brandList(ids, ctx) {
+  const list = Array.isArray(ids) ? ids : [];
+  return list.length ? list.map((id) => ctx.brandName?.(id) ?? id).join(', ') : 'no brands';
+}
+
 function personDetails(changes, ctx) {
-  return ['display_name', 'role_id', 'is_active', 'email']
+  const rows = ['display_name', 'role_id', 'is_active', 'email']
     .filter((f) => changes[f])
     .map((f) => ({
       label: { display_name: 'Display name', role_id: 'Role', is_active: 'Active', email: 'Email' }[f],
@@ -82,6 +88,8 @@ function personDetails(changes, ctx) {
       new: f === 'role_id' ? (changes[f].new ? ctx.roleName?.(changes[f].new) ?? changes[f].new : 'No role') : formatValue(f, changes[f].new, ctx),
       kind: 'text',
     }));
+  if (changes.brands) rows.push({ label: 'Brands', old: brandList(changes.brands.old, ctx), new: brandList(changes.brands.new, ctx), kind: 'text' });
+  return rows;
 }
 
 const projectLabel = { name: 'Name', description: 'Description', due_date: 'Deadline', status: 'Status' };
@@ -205,6 +213,8 @@ export function describeLogEntry(entry, ctx = {}) {
         else if (to) phrases.push(`gave ${name} the ${to} role`);
         else phrases.push(`removed ${name}'s role`);
       }
+      // v7: set_person_access() logs the brands ("brands changed from … to …")
+      if (c.brands) phrases.push(`changed ${name}'s brands from ${brandList(c.brands.old, ctx)} to ${brandList(c.brands.new, ctx)}`);
       if (c.display_name) phrases.push(`renamed ${textOrDash(c.display_name.old)} to ${textOrDash(c.display_name.new)}`);
       if (c.is_active) phrases.push(c.is_active.new ? `reactivated ${name}` : `deactivated ${name}`);
       if (c.email) phrases.push(`changed ${name}'s email`);

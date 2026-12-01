@@ -3,6 +3,9 @@
 // projects) and v4 (07_update_v4.sql: statuses, links, review, note pictures, user banners,
 // activity log columns; 09_maintenance.sql: maintenance) closely enough for visual and
 // interaction QA. computeItem() is a line-by-line port of content_items_before_write() (v4).
+// Update v7 (12_update_v7.sql): brand-level access. brand_members says who handles which brand;
+// the test people match the owner's list (Dika = Beefix + Homy8, Ilyas = only Corvel, Arum = all
+// of Behomy, Zaki = Homy8 + ARKI + Athero + Everue), and ARKI, Athero and Everue are new trackers.
 import { addDays, currentMonthWIB, daysInMonth, monthStart, shiftMonth, todayWIB } from '../../lib/time.js';
 import { weekRange } from '../../lib/week.js';
 
@@ -12,6 +15,10 @@ export const ROLES = [
   { id: 'beefix', name: 'Beefix', is_admin: false, layout: 'single', sort_order: 20 },
   { id: 'homy8', name: 'Homy8', is_admin: false, layout: 'single', sort_order: 30 },
   { id: 'behomy', name: 'Behomy', is_admin: false, layout: 'team', sort_order: 40 },
+  // update v7: three new brands, each with its own tracker
+  { id: 'arki', name: 'ARKI', is_admin: false, layout: 'single', sort_order: 50 },
+  { id: 'athero', name: 'Athero', is_admin: false, layout: 'single', sort_order: 60 },
+  { id: 'everue', name: 'Everue', is_admin: false, layout: 'single', sort_order: 70 },
   // update v5: clients who only see the Beyond 360° Dashboard (10_update_v5.sql)
   { id: 'stakeholder', name: 'Stakeholder', is_admin: false, layout: null, sort_order: 90 },
 ];
@@ -26,6 +33,9 @@ export const BRANDS = [
   { id: 'corvel', name: 'Corvel', instagram_handle: 'corvel.bybehomy', sort_order: 52 },
   { id: 'hoteru', name: 'Hoteru', instagram_handle: 'hote_ru', sort_order: 53 },
   { id: 'purnava', name: 'Purnava', instagram_handle: 'purnava.bybehomy', sort_order: 54 },
+  { id: 'arki', name: 'ARKI', instagram_handle: null, sort_order: 60 },
+  { id: 'athero', name: 'Athero', instagram_handle: 'atheroarena', sort_order: 61 },
+  { id: 'everue', name: 'Everue', instagram_handle: 'everue.id', sort_order: 62 },
 ];
 
 export const ROLE_BRANDS = [
@@ -38,6 +48,9 @@ export const ROLE_BRANDS = [
   ['behomy', 'corvel'],
   ['behomy', 'hoteru'],
   ['behomy', 'purnava'],
+  ['arki', 'arki'],
+  ['athero', 'athero'],
+  ['everue', 'everue'],
 ].map(([role_id, brand_id]) => ({ role_id, brand_id }));
 
 export const PILLARS = ['Design', 'Education', 'Portfolio', 'Interview', 'Comedy'].map((name, i) => ({
@@ -63,6 +76,41 @@ export const PEOPLE = [
 ].map((p) => ({ ...p, avatar_path: null, avatar_updated_at: null, created_at: '2026-10-01T02:00:00Z' }));
 
 export const EXEMPT = ['u-admin'];
+
+const BEHOMY = ['behomy', 'behomy_group', 'corvel', 'hoteru', 'purnava'];
+/** brand_members (v7): who handles which brand. Admins, stakeholders and new accounts: none. */
+export const MEMBERS = {
+  'u-excel': ['lahap', 'kedai_makmoer_88'],
+  'u-dika': ['beefix', 'homy8'],
+  'u-zaki': ['homy8', 'arki', 'athero', 'everue'],
+  'u-arum': BEHOMY,
+  'u-ilyas': ['corvel'],
+  'u-anne': BEHOMY,
+  'u-bagas': ['beefix'],
+};
+
+/** The brands a person handles (brand_members). */
+export const brandsOf = (store, personId) => store.brandMembers.filter((m) => m.profile_id === personId).map((m) => m.brand_id).sort();
+
+/** has_brand(): an active staff member (not admin or stakeholder) who handles the brand. */
+export function hasBrand(store, person, brandId) {
+  if (!person?.is_active || ['admin', 'stakeholder'].includes(person.role_id ?? '')) return false;
+  return store.brandMembers.some((m) => m.profile_id === person.id && m.brand_id === brandId);
+}
+
+/** brand_single_member(): the only active staff member of a brand, or null when there are several. */
+export function brandSingleMember(store, brandId) {
+  const ids = store.brandMembers
+    .filter((m) => m.brand_id === brandId)
+    .map((m) => store.people.find((p) => p.id === m.profile_id))
+    .filter((p) => p?.is_active && !['admin', 'stakeholder'].includes(p.role_id ?? ''))
+    .map((p) => p.id);
+  return ids.length === 1 ? ids[0] : null;
+}
+
+/** May this active person be the PIC of content in this brand? */
+const handlesActive = (store, personId, brandId) =>
+  store.people.some((p) => p.id === personId && p.is_active) && store.brandMembers.some((m) => m.profile_id === personId && m.brand_id === brandId);
 
 const TITLES = [
   'Promo bundling akhir bulan',
@@ -106,12 +154,6 @@ const wib = (date, hh = 9, mm = 0) => new Date(`${date}T${String(hh).padStart(2,
 
 const REQUIRED = ['content', 'type', 'brief', 'caption', 'notes', 'publish_date', 'reference'];
 const TEXT = ['content', 'brief', 'caption', 'notes', 'reference', 'revision_note'];
-
-/** The tracker's only active person, or null when there are several (Behomy). */
-export function singleMember(store, roleId) {
-  const members = store.people.filter((p) => p.role_id === roleId && p.is_active);
-  return members.length === 1 ? members[0].id : null;
-}
 
 export const isAdminPerson = (store, person) =>
   Boolean(person?.is_active && store.roles.find((r) => r.id === person.role_id)?.is_admin);
@@ -176,14 +218,15 @@ export function computeItem(store, input, old, actor, { locked = false } = {}) {
     r.created_at = old.created_at;
   }
 
-  if (actor && (locked || !(isAdmin || (actor.is_active && actor.role_id === r.role_id)))) {
-    return { error: "You don't have access to this tracker." };
+  // v7: per brand (can_access_brand)
+  if (actor && (locked || !(isAdmin || hasBrand(store, actor, r.brand_id)))) {
+    return { error: "You don't have access to this brand." };
   }
 
-  // PIC (unchanged from v2)
+  // PIC: staff = themselves; Admin = the brand's only staff member, or chosen (v7)
   if (!old) {
     if (isAdmin) {
-      r.pic_id = r.pic_id ?? singleMember(store, r.role_id);
+      r.pic_id = r.pic_id ?? brandSingleMember(store, r.brand_id);
       if (!r.pic_id) return { error: 'Choose the PIC for this content.' };
     } else if (actor) {
       r.pic_id = actor.id;
@@ -195,9 +238,8 @@ export function computeItem(store, input, old, actor, { locked = false } = {}) {
   } else if (isAdmin && r.pic_id == null && old.pic_id != null) {
     return { error: 'Choose the PIC for this content.' };
   }
-  if (r.pic_id != null && (!old || r.pic_id !== old.pic_id)) {
-    const okPic = store.people.some((p) => p.id === r.pic_id && p.role_id === r.role_id && p.is_active);
-    if (!okPic) return { error: 'The PIC must be an active member of this tracker.' };
+  if (r.pic_id != null && (!old || r.pic_id !== old.pic_id || r.brand_id !== old.brand_id)) {
+    if (!handlesActive(store, r.pic_id, r.brand_id)) return { error: 'The PIC must be an active staff member who handles this brand.' };
   }
 
   if (!store.roleBrands.some((rb) => rb.role_id === r.role_id && rb.brand_id === r.brand_id)) {
@@ -522,11 +564,12 @@ function batch(store, { role, brand, pic, owner = pic, month, today, reels = 0, 
 }
 
 function target(store, { profile, brand, month, reels, feed, note = null, log = false }) {
-  const person = store.people.find((p) => p.id === profile);
+  const roleId = store.roleBrands.find((rb) => rb.brand_id === brand).role_id; // v7: from the brand
+  if (!handlesActive(store, profile, brand)) throw new Error(`mock fixture: ${profile} doesn't handle ${brand}`);
   const row = {
     id: uid(),
     month: monthStart(month),
-    role_id: person.role_id,
+    role_id: roleId,
     brand_id: brand,
     profile_id: profile,
     target_reels: reels,
@@ -541,7 +584,7 @@ function target(store, { profile, brand, month, reels, feed, note = null, log = 
     const [y, m] = month.split('-').map(Number);
     const label = `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1]} ${y}`;
     addLog(store, {
-      role_id: person.role_id, actor_id: 'u-admin', actor_name: 'Admin Beyondcy', action: 'target_set', summary: label,
+      role_id: roleId, actor_id: 'u-admin', actor_name: 'Admin Beyondcy', action: 'target_set', summary: label,
       changes: { brand_id: brand, profile_id: profile, reels: { old: null, new: reels }, feed: { old: null, new: feed }, note: { old: null, new: note } },
       created_at: new Date(Date.now() - 6 * 86400000).toISOString(),
     });
@@ -600,6 +643,10 @@ export function createStore() {
     roleBrands: ROLE_BRANDS,
     pillars: PILLARS,
     people: PEOPLE.map((p) => ({ ...p })),
+    // v7: who handles which brand
+    brandMembers: Object.entries(MEMBERS).flatMap(([profile_id, brands]) =>
+      brands.map((brand_id) => ({ profile_id, brand_id, added_at: '2026-10-01T02:00:00Z' })),
+    ),
     items: [],
     targets: [],
     comments: [],
@@ -633,8 +680,10 @@ export function createStore() {
     target(store, { profile: 'u-arum', brand: 'behomy', month, reels: 7, feed: 12, note: past ? null : 'Shooting batch 2 tanggal 14', log });
     target(store, { profile: 'u-arum', brand: 'behomy_group', month, reels: 0, feed: 5 });
     target(store, { profile: 'u-arum', brand: 'corvel', month, reels: 3, feed: 3 });
-    target(store, { profile: 'u-ilyas', brand: 'behomy', month, reels: 17, feed: 0 });
-    target(store, { profile: 'u-ilyas', brand: 'hoteru', month, reels: 2, feed: 4 });
+    target(store, { profile: 'u-ilyas', brand: 'corvel', month, reels: 6, feed: 2 });
+    target(store, { profile: 'u-dika', brand: 'homy8', month, reels: 3, feed: 3 });
+    if (!past) target(store, { profile: 'u-zaki', brand: 'athero', month, reels: 2, feed: 2 });
+    if (!past) target(store, { profile: 'u-zaki', brand: 'everue', month, reels: 3, feed: 3 });
     target(store, { profile: 'u-anne', brand: 'purnava', month, reels: 4, feed: 6 });
     target(store, { profile: 'u-anne', brand: 'hoteru', month, reels: 3, feed: 3 });
     if (!past) target(store, { profile: 'u-anne', brand: 'corvel', month, reels: 2, feed: 3 });
@@ -648,8 +697,8 @@ export function createStore() {
   batch(store, { role: 'behomy', brand: 'behomy', pic: 'u-arum', month: p, today, reels: 9, feed: 10, offset: 3, legacy: true });
   batch(store, { role: 'behomy', brand: 'behomy_group', pic: 'u-arum', month: p, today, feed: 4, offset: 9, legacy: true });
   batch(store, { role: 'behomy', brand: 'corvel', pic: 'u-arum', month: p, today, reels: 3, feed: 3, offset: 10, legacy: true });
-  batch(store, { role: 'behomy', brand: 'behomy', pic: 'u-ilyas', month: p, today, reels: 17, offset: 9, legacy: true });
-  batch(store, { role: 'behomy', brand: 'hoteru', pic: 'u-ilyas', month: p, today, reels: 2, feed: 3, offset: 1, legacy: true });
+  batch(store, { role: 'behomy', brand: 'corvel', pic: 'u-ilyas', month: p, today, reels: 5, feed: 2, offset: 9, legacy: true });
+  batch(store, { role: 'homy8', brand: 'homy8', pic: 'u-dika', month: p, today, reels: 2, feed: 3, pillars: homyPillars, offset: 11, legacy: true });
   batch(store, { role: 'behomy', brand: 'purnava', pic: 'u-anne', month: p, today, reels: 4, feed: 5, planned: 1, offset: 12, legacy: true });
   batch(store, { role: 'behomy', brand: 'hoteru', pic: 'u-anne', month: p, today, reels: 3, feed: 3, offset: 7, legacy: true });
 
@@ -661,8 +710,11 @@ export function createStore() {
   batch(store, { role: 'behomy', brand: 'behomy', pic: 'u-arum', month: m, today, reels: 3, feed: 4, done: 1, revision: 1, planned: 1, notStarted: 1, noDate: 1, offset: 2 });
   batch(store, { role: 'behomy', brand: 'corvel', pic: 'u-arum', month: m, today, reels: 1, feed: 0, planned: 1, offset: 4 });
   batch(store, { role: 'behomy', brand: 'purnava', pic: 'u-arum', month: m, today, reels: 1, feed: 1, offset: 5 }); // uploads, no target
-  batch(store, { role: 'behomy', brand: 'behomy', pic: 'u-ilyas', month: m, today, reels: 5, feed: 2, done: 1, planned: 2, notStarted: 1, noDate: 1, offset: 6 }); // Feed over a 0 target
-  batch(store, { role: 'behomy', brand: 'hoteru', pic: 'u-ilyas', month: m, today, reels: 1, feed: 1, offset: 8 });
+  batch(store, { role: 'behomy', brand: 'corvel', pic: 'u-ilyas', month: m, today, reels: 2, feed: 3, done: 1, planned: 2, notStarted: 1, noDate: 1, offset: 6 }); // Feed over its target
+  // v7: Homy8 has two staff (Zaki + Dika); Zaki also has Athero and Everue (ARKI has nothing yet)
+  batch(store, { role: 'homy8', brand: 'homy8', pic: 'u-dika', month: m, today, reels: 1, feed: 1, planned: 1, notStarted: 1, pillars: homyPillars, offset: 9 });
+  batch(store, { role: 'athero', brand: 'athero', pic: 'u-zaki', month: m, today, reels: 1, feed: 1, planned: 2, offset: 4 });
+  batch(store, { role: 'everue', brand: 'everue', pic: 'u-zaki', month: m, today, feed: 2, planned: 1, notStarted: 1, offset: 12 });
   batch(store, { role: 'behomy', brand: 'hoteru', pic: 'u-anne', month: m, today, reels: 5, feed: 1, planned: 0, notStarted: 1, offset: 11 }); // 6/6 with extra Reels
   batch(store, { role: 'behomy', brand: 'purnava', pic: 'u-anne', month: m, today, reels: 1, feed: 2, offset: 12 });
   // Admin made items in Behomy: one with Arum as PIC, one from before v2 that still needs a PIC
@@ -674,7 +726,7 @@ export function createStore() {
 
   // a busy day on the Behomy calendar ("+N more")
   const busy = `${m}-${String(Math.min(Number(today.slice(8)) + 5, daysInMonth(m))).padStart(2, '0')}`;
-  ['u-arum', 'u-ilyas', 'u-anne', 'u-arum', 'u-ilyas'].forEach((pic, i) =>
+  ['u-arum', 'u-anne', 'u-ilyas', 'u-arum', 'u-anne'].forEach((pic, i) =>
     makeItem(store, { role: 'behomy', brand: ['behomy', 'behomy_group', 'corvel', 'hoteru', 'purnava'][i], owner: pic, pic, status: i % 2 ? 'planned' : 'not_started', type: i % 2 ? 'reels' : 'feed', date: busy, title: TITLES[(i + 4) % TITLES.length] }),
   );
 
@@ -735,7 +787,8 @@ export function createStore() {
     { role: 'beefix', brand: 'beefix', pic: 'u-dika' },
     { role: 'lahap_makmoer', brand: 'lahap', pic: 'u-excel' },
     { role: 'behomy', brand: 'behomy', pic: 'u-arum' },
-    { role: 'behomy', brand: 'hoteru', pic: 'u-ilyas' },
+    { role: 'behomy', brand: 'corvel', pic: 'u-ilyas' },
+    { role: 'everue', brand: 'everue', pic: 'u-zaki' },
     { role: 'homy8', brand: 'homy8', pic: 'u-zaki', pillars: [homyPillars[0]] },
   ];
   thisWeek.forEach((x, i) => {
@@ -822,6 +875,7 @@ export function createStore() {
   }
   addLog(store, { role_id: 'people', actor_id: null, actor_name: null, action: 'person_created', summary: 'rina.new', changes: { profile_id: 'u-rina', email: 'rina.new@beyondcy.co' }, created_at: new Date(Date.now() - 50 * 3600 * 1000).toISOString() });
   addLog(store, { role_id: 'people', actor_id: 'u-admin', actor_name: 'Admin Beyondcy', action: 'person_updated', summary: 'Zaki', changes: { role_id: { old: 'beefix', new: 'homy8' }, profile_id: 'u-zaki' }, created_at: new Date(Date.now() - 9 * 86400000).toISOString() });
+  addLog(store, { role_id: 'people', actor_id: 'u-admin', actor_name: 'Admin Beyondcy', action: 'person_updated', summary: 'Dika', changes: { profile_id: 'u-dika', brands: { old: ['beefix'], new: ['beefix', 'homy8'] } }, created_at: new Date(Date.now() - 3 * 86400000).toISOString() });
   addLog(store, { role_id: 'maintenance', actor_id: 'u-admin', actor_name: 'Admin Beyondcy', action: 'maintenance_started', summary: 'Tracker', changes: { site: 'tracker', minutes: 60, ends_at: new Date(Date.now() - 2 * 86400000).toISOString() }, created_at: new Date(Date.now() - 2 * 86400000 - 3600 * 1000).toISOString() });
   addLog(store, { role_id: 'maintenance', actor_id: null, actor_name: 'Maintenance timer', action: 'maintenance_ended', summary: 'Tracker', changes: { site: 'tracker', reason: 'timer finished' }, created_at: new Date(Date.now() - 2 * 86400000).toISOString() }, { source: 'supabase' });
 

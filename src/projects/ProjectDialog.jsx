@@ -23,7 +23,10 @@ function AssigneePicker({ value, onChange, invalid, describedBy }) {
 
   const groups = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
-    const match = (p) => !q || p.display_name.toLocaleLowerCase().includes(q) || (app.rolesById[p.role_id]?.name ?? '').toLocaleLowerCase().includes(q);
+    const match = (p) =>
+      !q ||
+      p.display_name.toLocaleLowerCase().includes(q) ||
+      [app.rolesById[p.role_id], ...app.trackersOf(p)].some((r) => (r?.name ?? '').toLocaleLowerCase().includes(q));
     // active staff and active admins (v5); never stakeholders or people without a role
     const assignable = app.people.filter((p) => app.canBeAssigned(p));
     const byName = (a, b) => a.display_name.localeCompare(b.display_name);
@@ -37,7 +40,7 @@ function AssigneePicker({ value, onChange, invalid, describedBy }) {
       ...app.trackers.map((role) => ({
         key: role.id,
         label: role.name,
-        people: assignable.filter((p) => p.role_id === role.id && match(p)).sort(byName),
+        people: assignable.filter((p) => !app.rolesById[p.role_id]?.is_admin && app.trackersOf(p)[0]?.id === role.id && match(p)).sort(byName),
       })),
     ].filter((g) => g.people.length);
     const gone = value

@@ -1,7 +1,7 @@
-import { useCallback, useId, useMemo, useState } from 'react';
-import { Navigate, Outlet, useParams, useSearchParams } from 'react-router-dom';
-import { useAuth } from '../auth/AuthContext.js';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { Navigate, Outlet, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { NoTrackerAccess } from '../auth/guards.jsx';
+import { writeLastPage } from '../layout/nav.js';
 import { useAppData } from '../data/AppDataProvider.jsx';
 import { useMonth } from '../data/MonthContext.jsx';
 import { TrackerProvider, useTracker } from '../data/TrackerProvider.jsx';
@@ -27,7 +27,7 @@ import { TrackerPageSkeleton } from '../components/skeleton/PageSkeletons.jsx';
 import { reviewHref } from '../lib/control.js';
 import { friendlyError } from '../lib/errors.js';
 import { pageStats, targetsForMonth } from '../lib/progress.js';
-import { monthName } from '../lib/time.js';
+import { isInMonth, monthName } from '../lib/time.js';
 import { weekRange } from '../lib/week.js';
 import { buildView } from './view.js';
 import { useSavedView, ViewTabs } from './ViewTabs.jsx';
@@ -38,12 +38,11 @@ import { useSavedView, ViewTabs } from './ViewTabs.jsx';
  */
 export function TrackerRoute() {
   const { roleId } = useParams();
-  const { profile } = useAuth();
   const app = useAppData();
-  const isAdmin = Boolean(profile?.role?.is_admin);
   const role = app.rolesById[roleId];
 
-  if (!isAdmin && roleId !== profile?.role_id) return <NoTrackerAccess />;
+  // v7: a tracker is yours when it holds at least one of your brands (Admin: every tracker)
+  if (!app.myTrackers.some((t) => t.id === roleId)) return <NoTrackerAccess />;
   if (!role || role.is_admin || !role.layout) return <NoTrackerAccess />;
 
   return (
@@ -67,21 +66,36 @@ function BrandPicker({ anchor, brands, onPick, onClose }) {
 }
 
 /**
- * Admin creating content in Behomy (several people): Brand and PIC (09 §6).
- * When exactly one person has a target for the brand that month, they're pre-selected.
- * The PIC is chosen from the members' photos and names (update v3, file 03).
+ * Admin creating content (09 §6, update v7 §3): Brand (where the page has several) and PIC.
+ * The PIC list is the active staff who handle the chosen brand (photo + name, v3 file 03).
+ * Only one person handles it → pre-selected; several → Admin must choose (the database agrees);
+ * nobody → nothing can be created until someone is given the brand in People.
+ * People with a target for the brand that month are marked, as a hint.
  */
-function BrandPicPicker({ anchor, brands, members, targets, month, onPick, onClose }) {
+function BrandPicPicker({ anchor, brands, staffOf, targets, month, onPick, onClose }) {
   const id = useId();
   const [brand, setBrand] = useState(brands.length === 1 ? brands[0].id : '');
-  const suggest = (brandId) => {
-    const rows = targetsForMonth(targets, month).filter(
-      (r) => r.brand_id === brandId && r.target_reels + r.target_feed > 0 && members.some((m) => m.id === r.profile_id),
-    );
-    return rows.length === 1 ? rows[0].profile_id : '';
+  const members = brand ? staffOf(brand) : [];
+  const onlyOne = (brandId) => {
+    const list = staffOf(brandId);
+    return list.length === 1 ? list[0].id : '';
   };
-  const [pic, setPic] = useState(() => (brand ? suggest(brand) : ''));
-  const suggested = brand && pic && pic === suggest(brand);
+  const [pic, setPic] = useState(() => (brand ? onlyOne(brand) : ''));
+  const withTarget = new Set(
+    brand
+      ? targetsForMonth(targets, month)
+          .filter((r) => r.brand_id === brand && r.target_reels + r.target_feed > 0)
+          .map((r) => r.profile_id)
+      : [],
+  );
+  const brandName = brands.find((b) => b.id === brand)?.name ?? '';
+  const hint = !brand
+    ? 'Choose the brand first.'
+    : members.length === 0
+      ? `Nobody handles ${brandName} yet. Give someone this brand in People first.`
+      : members.length === 1
+        ? `Pre-selected: the only person who handles ${brandName}.`
+        : 'Choose the PIC: whose target this content counts toward.';
 
   return (
     <Popover anchor={anchor} onClose={onClose} label="New content" width={300} className="new-pop">
@@ -101,7 +115,7 @@ function BrandPicPicker({ anchor, brands, members, targets, month, onPick, onClo
             value={brand}
             onChange={(e) => {
               setBrand(e.target.value);
-              setPic(suggest(e.target.value));
+              setPic(onlyOne(e.target.value));
             }}
           >
             <option value="">Choose a brand</option>
@@ -114,24 +128,27 @@ function BrandPicPicker({ anchor, brands, members, targets, month, onPick, onClo
         </label>
         <fieldset className="new-field new-pics" aria-describedby={`${id}-hint`}>
           <legend>PIC</legend>
-          <div className="new-pic-list">
-            {members.map((m) => (
-              <label key={m.id} className={`new-pic${pic === m.id ? ' is-on' : ''}`}>
-                <input type="radio" name={`${id}-pic`} value={m.id} checked={pic === m.id} onChange={() => setPic(m.id)} />
-                <Avatar id={m.id} size={28} />
-                <span className="truncate">{m.display_name}</span>
-              </label>
-            ))}
-          </div>
+          {members.length > 0 && (
+            <div className="new-pic-list">
+              {members.map((m) => (
+                <label key={m.id} className={`new-pic${pic === m.id ? ' is-on' : ''}`}>
+                  <input type="radio" name={`${id}-pic`} value={m.id} checked={pic === m.id} onChange={() => setPic(m.id)} required />
+                  <Avatar id={m.id} size={28} />
+                  <span className="truncate">{m.display_name}</span>
+                  {withTarget.has(m.id) && members.length > 1 && <span className="new-pic-tag">has a target</span>}
+                </label>
+              ))}
+            </div>
+          )}
         </fieldset>
-        <p className="new-hint" id={`${id}-hint`}>
-          {suggested ? 'Pre-selected: the only person with a target for this brand this month.' : 'The PIC is whose target this content counts toward.'}
+        <p className={`new-hint${brand && members.length === 0 ? ' is-warn' : ''}`} id={`${id}-hint`}>
+          {hint}
         </p>
         <div className="new-actions">
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn btn-primary btn-sm" disabled={!brand || !pic}>
+          <button type="submit" className="btn btn-primary btn-sm" disabled={!brand || !pic || !members.some((m) => m.id === pic)}>
             Create
           </button>
         </div>
@@ -152,6 +169,7 @@ function BrandPicPicker({ anchor, brands, members, targets, month, onPick, onClo
 export function TrackerView({ kind }) {
   const { brandId } = useParams();
   const t = useTracker();
+  const app = useAppData();
   const ps = useProjects();
   const toast = useToast();
   const { month, setMonth } = useMonth();
@@ -164,21 +182,39 @@ export function TrackerView({ kind }) {
   const [creating, setCreating] = useState(false);
   const [flashWeek, setFlashWeek] = useState(null);
 
-  const view = useMemo(
-    () => buildView({ role: t.role, brands: t.brands, kind, brandId, isAdmin: t.isAdmin, me: t.me }),
-    [t.role, t.brands, kind, brandId, t.isAdmin, t.me],
+  const baseView = useMemo(
+    () => buildView({ role: t.role, brands: t.brands, kind, brandId, isAdmin: t.isAdmin, me: t.me, staffOf: t.staffOf }),
+    [t.role, t.brands, kind, brandId, t.isAdmin, t.me, t.staffOf],
   );
 
-  const items = useMemo(() => (view.filter ? t.items.filter(view.filter) : []), [t.items, view]);
+  const items = useMemo(() => (baseView.filter ? t.items.filter(baseView.filter) : []), [t.items, baseView]);
+  // v7: the PIC column also appears when this month's content has more than one PIC (someone who
+  // no longer handles the brand, say), so it's clear whose each item is
+  const view = useMemo(() => {
+    if (!baseView.filter || baseView.showPic) return baseView;
+    const pics = new Set(items.filter((i) => i.pic_id && (!i.publish_date || isInMonth(i.publish_date, month))).map((i) => i.pic_id));
+    return pics.size > 1 ? { ...baseView, showPic: true } : baseView;
+  }, [baseView, items, month]);
   const filters = useContentFilters({ items, month, view: view.filter ? view : EMPTY_VIEW });
   const openId = searchParams.get('item');
-  const { membersOf, roleId } = t;
-  const members = useMemo(() => membersOf(roleId), [membersOf, roleId]);
-  // Admin must choose a PIC where the tracker has several people (Behomy); elsewhere the database decides
-  const adminPicksPic = t.isAdmin && members.length > 1;
+  const { roleId } = t;
+  // the people who handle the page's brands (v7): lanes, the PIC filter, whose banner
+  const { peopleOfBrands } = app;
+  const pagePeople = useMemo(() => (view.laneBrands ? peopleOfBrands(view.laneBrands.map((b) => b.id)) : []), [view.laneBrands, peopleOfBrands]);
+  const members = useMemo(() => pagePeople.filter((p) => p.is_active), [pagePeople]);
+  // Admin chooses the PIC unless the page has one brand that exactly one person handles (v7 §3);
+  // there the database picks them
+  const adminPicksPic =
+    t.isAdmin && !(view.brandChoices?.length === 1 && t.staffOf(view.brandChoices[0].id).length === 1);
 
-  // whose banner: staff see their own; Admin sees the person's on a one-person tracker, none on Behomy
+  // whose banner: staff see their own; Admin sees the person's where one person handles the page, none otherwise
   const bannerOwner = t.isAdmin ? (members.length === 1 ? members[0].id : null) : t.me;
+
+  // v7 §2: remember the last page this person used (they land there after the next login)
+  const location = useLocation();
+  useEffect(() => {
+    if (!view.redirect && view.filter && !t.isAdmin) writeLastPage(t.me, location.pathname);
+  }, [view.redirect, view.filter, t.isAdmin, t.me, location.pathname]);
   const banner = useBanner({
     profileId: bannerOwner,
     me: t.me,
@@ -249,10 +285,13 @@ export function TrackerView({ kind }) {
     else setPicker({ anchor, publishDate });
   };
 
-  if (view.redirect) return <Navigate to={view.redirect} replace />;
+  // keep ?item= (a nudge or notification opening an item) when the page sends you on
+  if (view.redirect) return <Navigate to={{ pathname: view.redirect, search: location.search }} replace />;
 
   const scopeText = `${monthName(month)}, plus items with no date`;
-  const tableEl = <ContentTable view={view} items={items} filters={filters} onOpen={openItem} onCreate={startCreate} openId={openId} />;
+  const tableEl = (
+    <ContentTable view={view} items={items} people={pagePeople} filters={filters} onOpen={openItem} onCreate={startCreate} openId={openId} />
+  );
   const calendarEl = (
     <MonthCalendar
       items={items}
@@ -321,6 +360,7 @@ export function TrackerView({ kind }) {
           <TrackModule
             view={view}
             items={items}
+            people={pagePeople}
             aside={<WeekReminder view={view} items={items} projects={projects} onOpen={openItem} onOpenProject={ps.openProject} onShowWeek={showWeek} />}
           />
           {stacked ? (
@@ -345,7 +385,7 @@ export function TrackerView({ kind }) {
           <BrandPicPicker
             anchor={picker.anchor}
             brands={view.brandChoices}
-            members={members}
+            staffOf={t.staffOf}
             targets={t.targets}
             month={picker.publishDate ? picker.publishDate.slice(0, 7) : month}
             onPick={(brand, pic) => create(brand, picker.publishDate, pic)}

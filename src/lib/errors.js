@@ -3,7 +3,8 @@
 // so most pass straight through; only field names are swapped for labels.
 import { fieldLabel } from './fields.js';
 
-const NO_ACCESS = "You don't have access to this tracker.";
+// v7: access is per brand, and the database words it the same way
+const NO_ACCESS = "You don't have access to this brand.";
 const OFFLINE = "Can't reach the server. Check your connection and try again.";
 export const BANNER_TOO_BIG = 'Banner must be 5 MB or smaller.';
 export const BANNER_WRONG_TYPE = 'Use a JPG, PNG or WebP image.';
@@ -25,7 +26,7 @@ export function labelMissing(message) {
 
 /**
  * `refused`: what a row-level-security refusal means in this place. The default suits the
- * tracker ("You don't have access to this tracker."); projects and photos pass ONLY_ADMIN.
+ * tracker ("You don't have access to this brand."); projects and photos pass ONLY_ADMIN.
  */
 export function friendlyError(err, { refused = NO_ACCESS } = {}) {
   if (!err) return null;

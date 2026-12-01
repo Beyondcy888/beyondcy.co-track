@@ -298,7 +298,7 @@ export function brandLanes({ items, brands, targets, month, today }) {
  * One lane per PIC (Behomy Master). Active people always get a lane; anyone else only
  * when they have a target or items that month (so past months stay readable after someone leaves).
  */
-export function personLanes({ items, people, targets, month, today }) {
+export function personLanes({ items, people, targets, month, today, nameOf = null }) {
   const rows = targetsForMonth(targets, month);
   const byId = new Map(people.map((p) => [p.id, p]));
   const monthPics = new Set(items.filter((i) => i.pic_id && isInMonth(i.publish_date, month)).map((i) => i.pic_id));
@@ -311,7 +311,7 @@ export function personLanes({ items, people, targets, month, today }) {
   return ids.map((id) => ({
     key: id,
     kind: 'person',
-    label: byId.get(id)?.display_name ?? 'Former member',
+    label: byId.get(id)?.display_name ?? nameOf?.(id) ?? 'Former member',
     profileId: id,
     ...groupStats({
       items: items.filter((i) => i.pic_id === id),
@@ -323,16 +323,17 @@ export function personLanes({ items, people, targets, month, today }) {
 }
 
 /**
- * One brand of a team tracker (a Behomy brand page, update v6 file 02): one lane per person who
- * has a target for the brand that month, or content for it dated in that month.
+ * One brand on its own page with one lane per person (a Behomy brand page, update v6 file 02;
+ * any brand with 2+ staff, v7): the people who handle it (`always`: the active ones), plus
+ * anyone with a target for the brand that month or content for it dated in that month.
  * `items` and `targets` are the brand's.
  */
-export function brandPeopleLanes({ items, people, targets, month, today }) {
+export function brandPeopleLanes({ items, people, targets, month, today, always = [], nameOf = null }) {
   const rows = targetsForMonth(targets, month);
   const byId = new Map(people.map((p) => [p.id, p]));
   const monthPics = new Set(items.filter((i) => i.pic_id && isInMonth(i.publish_date, month)).map((i) => i.pic_id));
-  const wanted = new Set([...rows.filter((r) => r.target_reels + r.target_feed > 0).map((r) => r.profile_id), ...monthPics]);
-  const name = (id) => byId.get(id)?.display_name ?? 'Former member';
+  const wanted = new Set([...always, ...rows.filter((r) => r.target_reels + r.target_feed > 0).map((r) => r.profile_id), ...monthPics]);
+  const name = (id) => byId.get(id)?.display_name ?? nameOf?.(id) ?? 'Former member';
   return [...wanted]
     .sort((a, b) => name(a).localeCompare(name(b)))
     .map((id) => ({

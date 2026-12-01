@@ -26,10 +26,22 @@ export const BRAND_STYLE = {
   corvel: { logo: 'brand-logos/corvel.webp', color: '#792C02', glow: '#D9652B', ratio: 0.85 },
   kedai_makmoer_88: { logo: 'brand-logos/kedai_makmoer_88.webp', color: '#2D4F2B', glow: '#4FAE55', ratio: 1.95 },
   lahap: { logo: 'brand-logos/lahap.webp', color: '#FFEC3D', ratio: 1.1 },
+  // update v7 (file 02): three new brands, each with its own tracker. The card logo is the
+  // compact mark (ARKI: the dome skyline; Athero: the orange "i" figure); the full logo is the
+  // faint background. Everue's light wordmark (with its lime dot) suits the dark card as it is.
+  arki: { logo: 'brand-logos/arki-mark.webp', color: '#E41C28', ratio: 2.6, ghost: 'brand-logos/arki.webp', ghostRatio: 2.23 },
+  athero: { logo: 'brand-logos/athero-mark.webp', color: '#C85800', ratio: 1.11, ghost: 'brand-logos/athero.webp', ghostRatio: 2.52 },
+  everue: { logo: 'brand-logos/everue.webp', color: '#C4F430', ratio: 3.91 },
 };
 
-/** The owner's order for the nine cards, left to right. */
-export const BRAND_ORDER = ['behomy', 'behomy_group', 'homy8', 'beefix', 'purnava', 'hoteru', 'corvel', 'kedai_makmoer_88', 'lahap'];
+/**
+ * The owner's order for the twelve brand tiles (update v7, file 02 §3): two rows of six on
+ * desktop, one scrolling row on smaller screens. Lists and filters use the same order.
+ */
+export const BRAND_ORDER = [
+  'behomy', 'behomy_group', 'purnava', 'hoteru', 'corvel', 'homy8',
+  'beefix', 'kedai_makmoer_88', 'lahap', 'arki', 'athero', 'everue',
+];
 
 /** A brand added later has no entry yet: it gets its initial and the Beyondcy green. */
 const FALLBACK = { logo: null, color: '#9ECD59', ratio: 1 };

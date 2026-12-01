@@ -11,7 +11,7 @@ import { NotesField } from '../notes/NotePictures.jsx';
 import { MarkDoneButton, ReviewButtons } from '../review/ReviewActions.jsx';
 import { NudgeBar } from '../nudge/NudgeBits.jsx';
 import { RelativeTime } from '../ui/bits.jsx';
-import { DateField, PicField, PillarChips, SelectField, TextDraftField, TypeField } from './FieldEditors.jsx';
+import { BrandField, DateField, PicField, PillarChips, TextDraftField, TypeField } from './FieldEditors.jsx';
 import { LinksField } from './LinksField.jsx';
 import { IconTrash, IconUndo } from '../ui/icons.jsx';
 
@@ -129,9 +129,10 @@ export function DetailsTab({ item, view, focusContent, onDeleted }) {
   const pillars = t.pillarsByBrand[item.brand_id] ?? [];
   const required = requiredFields(pillars.length > 0);
   const missing = item.missing_fields ?? [];
-  // delete: the creator, the PIC or Admin (09 §6)
+  // delete: the creator, the PIC or Admin (09 §6), within your brands (v7: the drawer only opens on those)
   const canDelete = t.isAdmin || item.owner_id === t.me || item.pic_id === t.me;
-  // brand choices: the page's (a brand page keeps its brand), or the item's tracker (dashboard)
+  // brand choices: the page's (a brand page keeps its brand; only the viewer's brands, v7), or the
+  // item's tracker (Admin's dashboard and Content Control)
   const brandChoices = view.brandChoices ?? t.brandsForRole(item.role_id);
   const owner =
     item.owner_id === t.me ? 'you' : t.peopleById[item.owner_id]?.display_name ?? 'a former member';
@@ -193,15 +194,7 @@ export function DetailsTab({ item, view, focusContent, onDeleted }) {
         autoFocus={focusContent}
         onSaved={markSaved}
       />
-      {view.showBrand && brandChoices.length > 1 && (
-        <SelectField
-          item={item}
-          field="brand_id"
-          label="Brand"
-          options={brandChoices.map((b) => [b.id, b.name])}
-          onSaved={markSaved}
-        />
-      )}
+      {view.showBrand && brandChoices.length > 1 && <BrandField item={item} options={brandChoices} onSaved={markSaved} />}
       <PicField item={item} onSaved={markSaved} />
       <TypeField item={item} onSaved={markSaved} />
       <TextDraftField item={item} field="brief" label="Brief" multiline placeholder="What is this post about?" onSaved={markSaved} />

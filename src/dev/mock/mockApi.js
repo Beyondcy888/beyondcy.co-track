@@ -1,6 +1,8 @@
 // DEV ONLY: the data API (same interface as data/api.js) over an in-memory store,
 // with the same access rules as the RLS policies and triggers, so every screen can be exercised.
-import { addLog, blankItem, computeItem, isAdminPerson, sendNudge, uid } from './store.js';
+// Update v7: the rules are per BRAND (12_update_v7.sql): content, comments, history, targets and
+// Notes pictures follow the brands a person handles (brand_members).
+import { addLog, blankItem, brandsOf, computeItem, hasBrand, isAdminPerson, sendNudge, uid } from './store.js';
 import { todayWIB } from '../../lib/time.js';
 
 const RLS = { message: 'new row violates row-level security policy for table "content_items"', code: '42501' };
@@ -19,7 +21,6 @@ const PAGE_NAME = { dashboard: 'Dashboard', tracker: 'Tracker' };
 
 export function createMockApi(store, personaRef) {
   const me = () => store.people.find((p) => p.id === personaRef.current) ?? null;
-  const myRole = () => (me()?.is_active ? me().role_id : null);
   const isAdmin = () => isAdminPerson(store, me());
   const isExempt = () => Boolean(me() && store.exempt.includes(me().id));
   const maint = (site) => store.maintenance.find((m) => m.site === site);
@@ -29,7 +30,23 @@ export function createMockApi(store, personaRef) {
     const now = Date.now();
     return Boolean(me() && !isExempt() && m.is_on && now >= Date.parse(m.starts_at) + 60000 && now < Date.parse(m.ends_at));
   };
-  const canAccess = (roleId) => !trackerLocked() && (isAdmin() || (roleId != null && roleId === myRole()));
+  /** can_access_brand() (v7): Admin, or an active staff member who handles the brand; never during the lock. */
+  const canAccessBrand = (brandId) => !trackerLocked() && (isAdmin() || hasBrand(store, me(), brandId));
+  /** can_access_item() */
+  const canSeeItem = (item) => Boolean(item) && canAccessBrand(item.brand_id);
+  /** can_access_item_path(): '<role_id>/<item_id>/<file>' of an item this person can see */
+  const canUsePath = (path) => {
+    const [roleId, itemId] = String(path).split('/');
+    const item = store.items.find((i) => i.id === itemId);
+    return Boolean(item && item.role_id === roleId && canSeeItem(item));
+  };
+  /** can_read_log(): rows of my brands; brand-less rows (people, projects, maintenance) are Admin's */
+  const canReadLog = (a) => {
+    if (a.brand_id) return canAccessBrand(a.brand_id);
+    const item = a.item_id ? store.items.find((i) => i.id === a.item_id) : null;
+    if (item) return canSeeItem(item);
+    return !trackerLocked() && isAdmin();
+  };
   const ok = async (data) => {
     await wait();
     return { data: data == null ? null : clone(data), error: null };
@@ -45,6 +62,10 @@ export function createMockApi(store, personaRef) {
     subs.forEach((s) => {
       if (event !== 'DELETE' && s.roleId && row.role_id !== s.roleId) return;
       if (event !== 'DELETE' && !s.roleId && !s.admin) return;
+      if (event !== 'DELETE') {
+        const brandId = kind === 'comment' ? store.items.find((i) => i.id === row.item_id)?.brand_id : row.brand_id;
+        if (brandId && !canAccessBrand(brandId)) return;
+      }
       const payload = event === 'DELETE' ? { id: row.id } : clone(row);
       if (kind === 'item') s.h.onItem?.(event, payload);
       if (kind === 'comment') s.h.onComment?.(event, payload);
@@ -125,13 +146,14 @@ export function createMockApi(store, personaRef) {
   // ---------------------------------------------------------------- targets (content_targets_before_write)
   function upsertTarget({ month, brandId, profileId, reels, feed, note }) {
     const person = store.people.find((p) => p.id === profileId);
-    if (!person?.role_id) return { error: 'Choose a person who has a tracker.' };
     const existing = store.targets.find((t) => t.month === month && t.brand_id === brandId && t.profile_id === profileId);
-    // an upsert fires the BEFORE INSERT trigger first, so the person's current tracker always decides
-    if (!store.roleBrands.some((rb) => rb.role_id === person.role_id && rb.brand_id === brandId)) {
-      return { error: `Brand "${brandId}" is not in ${person.display_name}'s tracker.` };
+    // v7 content_targets_before_write(): the tracker comes from the brand; the person must handle it
+    const brandRole = store.roleBrands.find((rb) => rb.brand_id === brandId)?.role_id;
+    if (!brandRole) return { error: `Unknown brand "${brandId}".` };
+    if (!person?.is_active || !store.brandMembers.some((m) => m.profile_id === profileId && m.brand_id === brandId)) {
+      return { error: `${person?.display_name ?? 'This person'} doesn't handle brand "${brandId}".` };
     }
-    const roleId = existing?.role_id ?? person.role_id;
+    const roleId = existing?.role_id ?? brandRole;
     for (const [field, v] of [['target_reels', reels], ['target_feed', feed]]) {
       if (!Number.isInteger(v) || v < 0 || v > 500) {
         return { error: { code: '23514', message: `new row for relation "content_targets" violates check constraint "content_targets_${field}_check"` } };
@@ -187,18 +209,67 @@ export function createMockApi(store, personaRef) {
   }, 5000);
   if (typeof window !== 'undefined') window.addEventListener('beforeunload', () => clearInterval(timer));
 
+  // ---------------------------------------------------------------- v7: set_person_access() + brand_members realtime
+  const memberSubs = new Set();
+  const emitMember = (event, row) =>
+    memberSubs.forEach((sub) => {
+      if (event === 'INSERT' && !(sub.admin || row.profile_id === sub.me)) return;
+      setTimeout(() => sub.fn(event, event === 'DELETE' ? { profile_id: row.profile_id, brand_id: row.brand_id } : clone(row)), 20);
+    });
+
+  /** Mirror of set_person_access() (12_update_v7.sql §6), with the database's messages. */
+  function setPersonAccessAs(actor, profileId, access, brandIds) {
+    if (!isAdminPerson(store, actor)) return { error: 'Only admins can change access.' };
+    if (profileId === actor.id) return { error: "You can't change your own access." };
+    if (!['admin', 'stakeholder', 'staff', 'none'].includes(access)) return { error: 'Choose Admin, Stakeholder, Staff or No access.' };
+    const person = store.people.find((p) => p.id === profileId);
+    if (!person) return { error: 'Person not found.' };
+    const oldBrands = brandsOf(store, profileId);
+    let brands = [...new Set((brandIds ?? []).filter(Boolean))].sort();
+    let primary;
+    if (access === 'staff') {
+      if (!brands.length) return { error: 'Choose at least one brand for a staff member.' };
+      const unknown = brands.filter((b) => !store.roleBrands.some((rb) => rb.brand_id === b));
+      if (unknown.length) return { error: `Unknown brand(s): ${unknown.join(', ')}` };
+      // keep the current main tracker if it still has one of the brands, else the first tracker
+      const candidates = store.roleBrands
+        .filter((rb) => brands.includes(rb.brand_id))
+        .map((rb) => ({ ...rb, sort: store.roles.find((r) => r.id === rb.role_id)?.sort_order ?? 0 }))
+        .sort((a, b) => Number(b.role_id === person.role_id) - Number(a.role_id === person.role_id) || a.sort - b.sort || a.brand_id.localeCompare(b.brand_id));
+      primary = candidates[0].role_id;
+    } else {
+      brands = [];
+      primary = access === 'admin' ? 'admin' : access === 'stakeholder' ? 'stakeholder' : null;
+    }
+    const removed = store.brandMembers.filter((m) => m.profile_id === profileId);
+    store.brandMembers = store.brandMembers.filter((m) => m.profile_id !== profileId);
+    const added = brands.map((brand_id) => ({ profile_id: profileId, brand_id, added_at: new Date().toISOString() }));
+    store.brandMembers.push(...added);
+    const oldRole = person.role_id;
+    person.role_id = primary;
+    if (oldRole !== primary) {
+      log({ role_id: 'people', actor_id: actor.id, actor_name: actor.display_name, action: 'person_updated', summary: person.display_name, changes: { role_id: { old: oldRole, new: primary }, profile_id: profileId } });
+    }
+    if (JSON.stringify(oldBrands) !== JSON.stringify(brands)) {
+      log({ role_id: 'people', actor_id: actor.id, actor_name: actor.display_name, action: 'person_updated', summary: person.display_name, changes: { profile_id: profileId, brands: { old: oldBrands, new: brands } } });
+    }
+    removed.forEach((m) => emitMember('DELETE', m));
+    added.forEach((m) => emitMember('INSERT', m));
+    return { ok: true };
+  }
+
   const api = {
     listRoles: () => ok(store.roles),
     listBrands: () => ok(store.brands),
     listRoleBrands: () => ok(store.roleBrands),
     listPillars: () => ok(store.pillars),
-    /** The `people` view: everyone's name, tracker and photo for every signed-in person. No emails. */
+    /** The `people` view: everyone's name, tracker, brands (v7) and photo for every signed-in person. No emails. */
     listProfiles: () =>
       ok(
         me()
           ? store.people.map(({ id, display_name, avatar_path, avatar_updated_at, role_id, is_active }) => {
               const role = store.roles.find((r) => r.id === role_id);
-              return { id, display_name, avatar_path, avatar_updated_at, role_id, role_name: role?.name ?? null, is_admin: Boolean(role?.is_admin), is_active };
+              return { id, display_name, avatar_path, avatar_updated_at, role_id, role_name: role?.name ?? null, is_admin: Boolean(role?.is_admin), is_active, brand_ids: brandsOf(store, id) };
             })
           : [],
       ),
@@ -292,9 +363,9 @@ export function createMockApi(store, personaRef) {
       if (!isAdmin() || trackerLocked()) return fail(RLS_ASSIGNEES);
       for (const pid of profileIds) {
         const person = store.people.find((p) => p.id === pid);
-        const role = store.roles.find((r) => r.id === person?.role_id);
-        // v5 (10_update_v5.sql): staff AND admins can be assigned; stakeholders and no-role accounts can't
-        if (!person?.is_active || !role || role.id === 'stakeholder') return fail('Only active staff members and admins can be assigned to a project.');
+        // v7: active staff with at least one brand, or admins; never stakeholders or people without access
+        const ok7 = person?.is_active && person.role_id !== 'stakeholder' && (person.role_id === 'admin' || store.brandMembers.some((m) => m.profile_id === pid));
+        if (!ok7) return fail('Only active staff members and admins can be assigned to a project.');
       }
       const added = [];
       for (const pid of profileIds) {
@@ -329,27 +400,26 @@ export function createMockApi(store, personaRef) {
     },
 
     // -------------------------------------------------------------- items
-    listItems: (roleId) => ok(canAccess(roleId) ? store.items.filter((i) => i.role_id === roleId).map(withCount) : []),
+    listItems: (roleId) => ok(store.items.filter((i) => i.role_id === roleId && canSeeItem(i)).map(withCount)),
     listItemsForMonth: (start, end) =>
-      ok(store.items.filter((i) => canAccess(i.role_id) && inRange(i.publish_date, { start, end })).map(withCount)),
+      ok(store.items.filter((i) => canSeeItem(i) && inRange(i.publish_date, { start, end })).map(withCount)),
     /** Content Control (v6): Done, Revision and overdue content, every tracker this person may read. */
     listAttentionItems: (today = todayWIB()) =>
       ok(
         store.items
-          .filter((i) => canAccess(i.role_id))
+          .filter(canSeeItem)
           .filter((i) => i.status === 'done' || i.status === 'revision' || (i.publish_date && i.publish_date < today && ['not_started', 'planned'].includes(i.status)))
           .map(withCount),
       ),
     listCommentCounts: (roleId, range) =>
       ok(
         store.items
-          .filter((i) => canAccess(i.role_id) && (roleId ? i.role_id === roleId : !range || inRange(i.publish_date, range)))
+          .filter((i) => canSeeItem(i) && (roleId ? i.role_id === roleId : !range || inRange(i.publish_date, range)))
           .map((i) => ({ id: i.id, comments: withCount(i).comments })),
       ),
 
     async createItem({ roleId, brandId, publishDate = null, picId = null }) {
-      if (!canAccess(roleId)) return fail("You don't have access to this tracker.");
-      const actor = me();
+      const actor = me(); // v7: computeItem checks the brand (the database's trigger does too)
       const { row, error } = computeItem(
         store,
         { ...blankItem(), id: uid(), role_id: roleId, brand_id: brandId, owner_id: actor.id, pic_id: picId, content: '', publish_date: publishDate, content_pillars: [], created_at: new Date().toISOString() },
@@ -366,7 +436,7 @@ export function createMockApi(store, personaRef) {
 
     async updateItem(id, patch) {
       const item = store.items.find((i) => i.id === id);
-      if (!item || !canAccess(item.role_id)) return fail({ message: 'JSON object requested, multiple (or no) rows returned', code: 'PGRST116' });
+      if (!item || !canSeeItem(item)) return fail({ message: 'JSON object requested, multiple (or no) rows returned', code: 'PGRST116' });
       const result = applyUpdate(id, patch, me(), { locked: trackerLocked() });
       if (result.error) return fail(result.error);
       return ok(withCount(result.row));
@@ -374,8 +444,9 @@ export function createMockApi(store, personaRef) {
 
     async deleteItem(id) {
       const item = store.items.find((i) => i.id === id);
-      const mine = item && item.role_id === myRole() && (item.owner_id === me()?.id || item.pic_id === me()?.id);
-      if (!item || trackerLocked() || !(isAdmin() || mine)) return fail('Only the person who created this item, its PIC or Admin can delete it.');
+      // v7: within your brands, and only what you created or are PIC of (admins: any)
+      const mine = item && (item.owner_id === me()?.id || item.pic_id === me()?.id);
+      if (!item || !canSeeItem(item) || !(isAdmin() || mine)) return fail('Only the person who created this item, its PIC or Admin can delete it.');
       store.items.splice(store.items.indexOf(item), 1);
       store.comments = store.comments.filter((c) => c.item_id !== id);
       log({ role_id: item.role_id, item_id: id, actor_id: me().id, actor_name: me().display_name, action: 'item_deleted', summary: item.content, changes: { deleted_row: clone(item) } });
@@ -389,14 +460,14 @@ export function createMockApi(store, personaRef) {
       if (!me()) return { data: null, error: { message: 'Unauthorized' } };
       const urls = {};
       for (const path of paths) {
-        if (!canAccess(path.split('/')[0])) continue;
+        if (!canUsePath(path) && !isAdmin()) continue;
         const url = store.files.get(`note-images/${path}`);
         if (url) urls[path] = url;
       }
       return { data: urls, error: null };
     },
     async uploadNoteImage(roleId, itemId, file) {
-      if (!me() || !canAccess(roleId)) return fail(RLS_STORAGE);
+      if (!me() || !canUsePath(`${roleId}/${itemId}/x`)) return fail(RLS_STORAGE);
       if (!NOTE_TYPES.includes(file.type)) return fail(`mime type ${file.type || 'unknown'} is not supported`);
       if (file.size > 2 * 1024 * 1024) return fail(TOO_BIG);
       const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }[file.type];
@@ -407,7 +478,7 @@ export function createMockApi(store, personaRef) {
     },
     async removeNoteImages(paths) {
       for (const path of paths ?? []) {
-        if (!canAccess(path.split('/')[0])) continue; // RLS: nothing deleted
+        if (!canUsePath(path) && !isAdmin()) continue; // RLS: nothing deleted
         const url = store.files.get(`note-images/${path}`);
         if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
         store.files.delete(`note-images/${path}`);
@@ -416,9 +487,9 @@ export function createMockApi(store, personaRef) {
     },
 
     // -------------------------------------------------------------- targets
-    listTargets: (roleId) => ok(canAccess(roleId) ? store.targets.filter((t) => t.role_id === roleId) : []),
-    listAllTargets: () => ok(store.targets.filter((t) => canAccess(t.role_id))),
-    listTargetsForMonths: (months) => ok(store.targets.filter((t) => months.includes(t.month) && canAccess(t.role_id))),
+    listTargets: (roleId) => ok(store.targets.filter((t) => t.role_id === roleId && canAccessBrand(t.brand_id))),
+    listAllTargets: () => ok(store.targets.filter((t) => canAccessBrand(t.brand_id))),
+    listTargetsForMonths: (months) => ok(store.targets.filter((t) => months.includes(t.month) && canAccessBrand(t.brand_id))),
     async saveTarget(input) {
       if (!isAdmin() || trackerLocked()) return fail({ code: '42501', message: 'new row violates row-level security policy for table "content_targets"' });
       const r = upsertTarget(input);
@@ -512,11 +583,11 @@ export function createMockApi(store, personaRef) {
     // -------------------------------------------------------------- comments
     listComments: (itemId) => {
       const item = store.items.find((i) => i.id === itemId);
-      return ok(item && canAccess(item.role_id) ? store.comments.filter((c) => c.item_id === itemId).sort((a, b) => (a.created_at < b.created_at ? -1 : 1)) : []);
+      return ok(canSeeItem(item) ? store.comments.filter((c) => c.item_id === itemId).sort((a, b) => (a.created_at < b.created_at ? -1 : 1)) : []);
     },
     async addComment(itemId, body) {
       const item = store.items.find((i) => i.id === itemId);
-      if (!item || !canAccess(item.role_id)) return fail(RLS);
+      if (!canSeeItem(item)) return fail(RLS);
       const actor = me();
       const row = { id: uid(), item_id: itemId, role_id: item.role_id, author_id: actor.id, author_name: actor.display_name, body: body.trim(), created_at: new Date().toISOString() };
       store.comments.push(row);
@@ -536,7 +607,7 @@ export function createMockApi(store, personaRef) {
     listHistory: (itemId) =>
       ok(
         store.activity
-          .filter((a) => a.item_id === itemId && canAccess(a.role_id))
+          .filter((a) => a.item_id === itemId && canReadLog(a))
           .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : b.id - a.id)),
       ),
 
@@ -545,7 +616,7 @@ export function createMockApi(store, personaRef) {
       await wait(160);
       if (!me()) return { data: [], error: null };
       const q = (query ?? '').trim().toLowerCase();
-      const visible = (a) => !trackerLocked() && (isAdmin() || (a.role_id && a.role_id === myRole()));
+      const visible = canReadLog; // v7: rows of my brands; brand-less rows are Admin's
       const rows = store.activity
         .filter(visible)
         .filter((a) => !brand || a.brand_id === brand)
@@ -642,6 +713,29 @@ export function createMockApi(store, personaRef) {
       return ok(m);
     },
 
+    // -------------------------------------------------------------- v7: brand access
+    listMyBrands: (profileId) => ok(me() && (profileId === me().id || isAdmin()) ? brandsOf(store, profileId) : []),
+    listBrandMembers: () =>
+      ok(store.brandMembers.filter((m) => isAdmin() || m.profile_id === me()?.id).map(({ profile_id, brand_id }) => ({ profile_id, brand_id }))),
+    async setPersonAccess(profileId, access, brandIds = []) {
+      const r = setPersonAccessAs(me(), profileId, access, brandIds);
+      return r.error ? fail({ code: 'P0001', message: r.error }) : ok(null);
+    },
+    listUnfinishedFor: (profileId, brandIds) =>
+      ok(
+        isAdmin()
+          ? store.items
+              .filter((i) => i.pic_id === profileId && brandIds.includes(i.brand_id) && i.status !== 'uploaded')
+              .map(({ id, role_id, brand_id, status }) => ({ id, role_id, brand_id, status }))
+          : [],
+      ),
+    /** Live brand_members: INSERT reaches the person (and admins); DELETE events reach everyone (key only). */
+    subscribeBrandMembers(onChange) {
+      const sub = { fn: onChange, me: me()?.id ?? null, admin: isAdmin() };
+      memberSubs.add(sub);
+      return () => memberSubs.delete(sub);
+    },
+
     // -------------------------------------------------------------- people (Admin)
     listPeople: () => (isAdmin() ? ok(store.people) : ok(store.people.filter((p) => p.id === me()?.id))),
     async updatePerson(id, patch) {
@@ -668,10 +762,16 @@ export function createMockApi(store, personaRef) {
 
   // ---------------------------------------------------------------- dev hooks (window.__mock.api)
   /** A teammate edits an item (live updates and the "Load their version?" prompt). */
-  api.remoteEdit = (itemId, patch, personId = 'u-ilyas') => {
+  api.remoteEdit = (itemId, patch, personId = 'u-anne') => {
     const actor = store.people.find((p) => p.id === personId);
     return applyUpdate(itemId, patch, actor);
   };
+  /**
+   * v7: Admin Beyondcy changes someone's access "from another tab", e.g. as Dika:
+   *   __mock.api.remoteAccess('u-dika', 'staff', ['beefix'])   → Homy8 disappears within a second
+   */
+  api.remoteAccess = (profileId, access, brandIds = []) =>
+    setPersonAccessAs(store.people.find((p) => p.id === 'u-admin'), profileId, access, brandIds);
   /** Admin Beyondcy nudges the PIC of an item "from another tab" (the popup appears at once). */
   api.remoteNudge = (itemId, note = null, senderId = 'u-admin') => {
     const r = sendNudge(store, itemId, note, store.people.find((p) => p.id === senderId));

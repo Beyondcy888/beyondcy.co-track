@@ -190,7 +190,7 @@ function TargetRow({ row, monthIso, onSaved, onCleared }) {
       <tr className="trow is-readonly">
         <th scope="row">
           <Person id={row.person.id} name={row.person.display_name} size={28} />
-          <span className="badge tbadge">No longer in this tracker</span>
+          <span className="badge tbadge">No longer handles this brand</span>
         </th>
         <td>{row.brand?.name ?? row.brandId}</td>
         <td className="mono">{t.target_reels}</td>
@@ -324,15 +324,17 @@ export function TargetsPage() {
     () =>
       app.trackers.map((role) => {
         const brands = app.brandsForRole(role.id);
-        const members = app.people.filter((p) => p.role_id === role.id && p.is_active).sort(byName);
+        // v7 §5: one row per brand × each active staff member who handles it, grouped by person
+        const members = app.peopleOfBrands(brands.map((b) => b.id)).filter((p) => p.is_active).sort(byName);
         const rows = [];
         for (const person of members) {
           for (const brand of brands) {
+            if (!app.handlesBrand(person, brand.id)) continue;
             const target = current.find((r) => r.profile_id === person.id && r.brand_id === brand.id) ?? null;
             rows.push({ key: `${person.id}|${brand.id}`, person, brand, target, readOnly: false });
           }
         }
-        // targets of people who left (or brands that moved): read-only
+        // targets of people who left or no longer handle the brand: read-only
         const keys = new Set(rows.map((r) => r.key));
         current
           .filter((r) => r.role_id === role.id && !keys.has(`${r.profile_id}|${r.brand_id}`))
@@ -417,7 +419,7 @@ export function TargetsPage() {
       </div>
       <p className="targets-help">
         One row per person and brand. Type Reels and Feed (0–500); Total is always their sum, and typing a Total sets Feed to
-        Total − Reels. A row saves when you leave it; Esc undoes. Staff see their own tracker's targets but can't change them.
+        Total − Reels. A row saves when you leave it; Esc undoes. Staff see the targets of their brands but can't change them.
       </p>
 
       {data.status === 'loading' && <TargetsSkeleton />}
@@ -440,7 +442,7 @@ export function TargetsPage() {
               <Sum label="Subtotal" sum={g.sum} />
             </div>
             {g.rows.length === 0 ? (
-              <p className="empty-line">No one is in this tracker yet. Give someone this role on the People page.</p>
+              <p className="empty-line">Nobody handles this tracker's brands yet. Give someone its brands on the People page.</p>
             ) : (
               <div className="table-wrap twrap">
                 <table className="table ttable">

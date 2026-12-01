@@ -11,13 +11,15 @@ export const NO_PIC = '__none';
 /**
  * `items` are the page's items. The Brand filter lives in the URL (?brand=<id>), so the
  * Admin Dashboard's brand cards can open Behomy Master with a brand already chosen.
+ * A link may also start with a PIC chosen (?pic=<profile id>, v7: the People page's "reassign"
+ * link); after that the PIC filter is the page's own.
  */
 export function useContentFilters({ items, month, view }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [type, setType] = useState('');
-  const [pic, setPic] = useState(''); // '' every PIC · NO_PIC needs a PIC · a person's id
+  const [pic, setPic] = useState(() => searchParams.get('pic') ?? ''); // '' every PIC · NO_PIC needs a PIC · a person's id
 
   const brandParam = searchParams.get('brand') ?? '';
   // only where the page has a Brand filter, and only one of its brands
