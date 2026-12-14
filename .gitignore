@@ -4,10 +4,21 @@ dist/
 
 # secrets: never commit these (.env.example, with placeholders only, is committed)
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+*.pem
+*.key
 
-# logs, OS files, Vite cache
+# kept out of this public repo on purpose: the Edge Function source (send-reminders) and
+# update docs (specs, SQL, task lists) stay on the owner's computer only
+supabase/
+*.md
+*.sql
+
+# logs, OS files, Vite cache, local editor / assistant settings
 *.log
 .DS_Store
+Thumbs.db
 .vite/
+.claude/
+.vscode/

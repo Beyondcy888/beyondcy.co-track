@@ -112,6 +112,13 @@ export function MockApp() {
                     ))}
                   </select>
                 </label>
+                {/* update v8: try the live parts without the public form or real uploads */}
+                <button type="button" title="Somebody sends the public design request form (admins see the card, badge and toast)" onClick={() => api.remoteDesignRequest()}>
+                  + Request
+                </button>
+                <button type="button" title="The person just off the podium uploads enough to take 1st (open the Leaderboard to see the takeover)" onClick={() => api.remoteTakeover()}>
+                  Takeover
+                </button>
               </div>
             )}
           </UiProviders>

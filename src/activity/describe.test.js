@@ -78,3 +78,35 @@ describe('Activity Logs wording', () => {
     expect([kindOf('item_created'), kindOf('target_set'), kindOf('item_updated'), kindOf('project_deleted'), kindOf('target_removed')]).toEqual(['created', 'created', 'edited', 'deleted', 'deleted']);
   });
 });
+
+// update v8 (file 03 §8): design requests in the Activity Logs
+describe('Design request wording', () => {
+  const dr = (action, changes = {}, extra = {}) => entry(action, { code: 'DR-0042', ...changes }, { summary: 'Poster promo', item_id: null, role_id: 'design_requests', actor_id: 'u-arum', actor_name: 'Arum', ...extra });
+
+  it('a submission: the actor is the form, the typed name only inside the sentence', () => {
+    const d = describeLogEntry(dr('design_request_submitted', { requester_name: 'Rani', division: 'Marketing' }, { source: 'form', actor_id: null, actor_name: 'Design request form' }), ctx);
+    expect(d.who).toEqual({ kind: 'form' });
+    expect(sentence(d)).toBe('new design request DR-0042 "Poster promo" from Rani (Marketing)');
+    expect(kindOf('design_request_submitted')).toBe('created');
+  });
+
+  it('status changes, with the reason and "via its project"', () => {
+    expect(sentence(describeLogEntry(dr('design_request_status_changed', { status: { old: 'new', new: 'in_progress' } }), ctx))).toBe('moved DR-0042 from New to In progress');
+    expect(sentence(describeLogEntry(dr('design_request_status_changed', { status: { old: 'new', new: 'rejected' }, reason: 'Not our job' }), ctx))).toBe(
+      'moved DR-0042 from New to Rejected · reason: Not our job',
+    );
+    expect(sentence(describeLogEntry(dr('design_request_status_changed', { status: { old: 'in_progress', new: 'done' }, via_project: 'p1' }), ctx))).toBe('moved DR-0042 from In progress to Done via its project');
+  });
+
+  it('notes, project, delete and the form switch', () => {
+    expect(sentence(describeLogEntry(dr('design_request_note_updated', { note: { old: null, new: '<b>bold</b>' } }), ctx))).toBe('updated the notes on DR-0042');
+    expect(describeLogEntry(dr('design_request_note_updated', { note: { old: null, new: '<b>bold</b>' } }), ctx).details[0].new).toBe('<b>bold</b>');
+    expect(sentence(describeLogEntry(dr('design_request_project_created', { project_name: 'Poster promo' }), ctx))).toBe('created the project "Poster promo" from DR-0042');
+    const del = describeLogEntry(dr('design_request_deleted', { deleted_row: { title: 'Poster promo', requester_name: 'Rani', division: 'Marketing', status: 'new' } }), ctx);
+    expect(sentence(del)).toBe('deleted DR-0042 "Poster promo"');
+    expect(del.deleted).toBe(true);
+    expect(kindOf('design_request_deleted')).toBe('deleted');
+    expect(sentence(describeLogEntry(dr('design_request_form_closed'), ctx))).toBe('closed the design request form');
+    expect(sentence(describeLogEntry(dr('design_request_form_opened'), ctx))).toBe('opened the design request form');
+  });
+});

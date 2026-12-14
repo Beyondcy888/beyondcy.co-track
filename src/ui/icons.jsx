@@ -242,3 +242,19 @@ export const IconRefresh = make(
     <path d="M19.5 4.5v4h-4" />
   </>,
 );
+// update v8: the Design Request item (a pen nib) and the Leaderboard item (a chequered race flag,
+// so it reads differently from the Projects flag in the same sidebar)
+export const IconPenNib = make(
+  <>
+    <path d="M12 20.5 5.5 14 8 5.5l4-2 4 2 2.5 8.5z" />
+    <path d="M12 3.5v8" />
+    <circle cx="12" cy="13" r="1.6" />
+  </>,
+);
+export const IconRaceFlag = make(
+  <>
+    <path d="M5 21V4" />
+    <path d="M5 4.5h14v9H5" />
+    <path d="M8.5 4.5v3H5M12 7.5v3H8.5v3M15.5 4.5v3H12M19 7.5h-3.5v3H12M15.5 10.5v3" />
+  </>,
+);

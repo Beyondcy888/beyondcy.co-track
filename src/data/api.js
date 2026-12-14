@@ -21,6 +21,11 @@
 //   - never send revision_count or last_resubmitted_at (the database keeps them)
 //   - nudges are written only through send_nudge() and mark_nudge_seen(); the recipient reads
 //     their own, admins read all (for "Seen")
+// Update v8 (07_DATABASE_V8.md):
+//   - design_requests: admins read; every change goes through a function (status, notes,
+//     delete, create project, open/close the form). Everything in a request is untrusted text.
+//   - leaderboard: get_leaderboard() / mark_leaderboard_seen() only; never build a longer list
+//     from content_items (the answer holds the top 3, the caller's own numbers and team totals)
 // Update v7 (03_DATABASE_V7.md): access is per BRAND
 //   - brand_members (profile_id, brand_id): read your own rows (admins: all); never written
 //     directly, only through set_person_access()
@@ -39,6 +44,9 @@ const MAINTENANCE_SELECT = 'site, is_on, starts_at, ends_at, set_by_name, ended_
 const PEOPLE_SELECT = 'id, display_name, avatar_path, avatar_updated_at, role_id, role_name, is_admin, is_active, brand_ids';
 const AVATARS = 'avatars';
 const PROJECT_SELECT = '*, project_assignees(profile_id)';
+// update v8 (03 §2): named columns (the internal client_token and notified_at are left out)
+const DESIGN_REQUEST_SELECT =
+  'id, code, requester_name, division, design_type, design_type_other, title, detail, size_unit, size_length, size_width, size_height, reference_links, deadline, submitted_on, status, rejected_reason, admin_notes, project_id, status_changed_at, status_changed_by_name, created_at, updated_at';
 const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
 
 /**
@@ -520,6 +528,55 @@ export const supabaseApi = {
   startMaintenance: (site, minutes) => supabase.rpc('start_maintenance', { p_site: site, p_minutes: minutes }),
   extendMaintenance: (site, minutes) => supabase.rpc('extend_maintenance', { p_site: site, p_minutes: minutes }),
   endMaintenance: (site) => supabase.rpc('end_maintenance', { p_site: site }),
+
+  // ------------------------------------------------------------ design requests (update v8, files 03 and 07)
+  // Admins only: the table is readable by admins (RLS) and every change goes through a function
+  // that checks the Admin role. Never write to design_requests directly.
+  /** Every request, soonest deadline first (requests are few: all of them are loaded). */
+  listDesignRequests: () => supabase.from('design_requests').select(DESIGN_REQUEST_SELECT).order('deadline', { ascending: true }),
+
+  /** Live INSERT / UPDATE / DELETE (admins only; RLS sends nothing to anyone else). onChange(event, row). */
+  subscribeDesignRequests(onChange) {
+    const channel = supabase
+      .channel(`design-requests-${Math.random().toString(36).slice(2, 8)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'design_requests' }, (p) =>
+        onChange(p.eventType, p.eventType === 'DELETE' ? p.old : p.new),
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  },
+
+  /** 'new' | 'in_progress' | 'done' | 'rejected'; the reason only for 'rejected'. → the updated row */
+  setDesignRequestStatus: (id, status, reason = null) =>
+    supabase.rpc('set_design_request_status', { p_id: id, p_status: status, p_reason: status === 'rejected' ? reason : null }),
+
+  /** Internal notes (empty text clears them). → the updated row */
+  setDesignRequestNotes: (id, notes) => supabase.rpc('set_design_request_notes', { p_id: id, p_notes: notes }),
+
+  /** A full copy goes to the Activity Logs. */
+  deleteDesignRequest: (id) => supabase.rpc('delete_design_request', { p_id: id }),
+
+  /** Creates the project, assigns the people and links the request, all or nothing. → the new project's id */
+  createProjectFromDesignRequest: ({ requestId, name, description, dueDate, assigneeIds }) =>
+    supabase.rpc('create_project_from_design_request', {
+      p_request_id: requestId,
+      p_name: name,
+      p_description: description,
+      p_due_date: dueDate,
+      p_assignee_ids: assigneeIds ?? [],
+    }),
+
+  /** { open, today, min_deadline, max_deadline } */
+  designRequestFormInfo: () => supabase.rpc('design_request_form_info'),
+  setDesignRequestFormOpen: (open) => supabase.rpc('set_design_request_form_open', { p_open: open }),
+
+  // ------------------------------------------------------------ leaderboard (update v8, file 05)
+  /** Everything the Leaderboard page shows: the top 3, the caller's own numbers and team totals. */
+  getLeaderboard: () => supabase.rpc('get_leaderboard'),
+  /** Remember the podium order this person has just watched (for the one-time takeover). */
+  markLeaderboardSeen: (order) => supabase.rpc('mark_leaderboard_seen', { p_order: order }),
 
   // ------------------------------------------------------------ people (Admin)
   listPeople: () => supabase.from('profiles').select(PERSON_SELECT).order('display_name'),

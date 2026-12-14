@@ -8,6 +8,7 @@
 // of Behomy, Zaki = Homy8 + ARKI + Athero + Everue), and ARKI, Athero and Everue are new trackers.
 import { addDays, currentMonthWIB, daysInMonth, monthStart, shiftMonth, todayWIB } from '../../lib/time.js';
 import { weekRange } from '../../lib/week.js';
+import { seedDesignRequests } from './v8.js';
 
 export const ROLES = [
   { id: 'admin', name: 'Admin', is_admin: true, layout: null, sort_order: 0 },
@@ -175,7 +176,9 @@ export function addLog(store, entry, { source } = {}) {
               ? 'maintenance'
               : action.startsWith('nudge_')
                 ? 'nudge' // update v6
-                : 'other';
+                : action.startsWith('design_request_')
+                  ? 'design_request' // update v8
+                  : 'other';
   const b = entry.changes?.brand_id;
   const brand =
     entry.brand_id ??
@@ -663,6 +666,10 @@ export function createStore() {
       { site: 'tracker', is_on: false, starts_at: null, ends_at: null, set_by_name: null, ended_reason: null, updated_at: nowIso() },
     ],
     exempt: [...EXEMPT],
+    // update v8 (13_update_v8.sql): design requests, the form switch, and the leaderboard's memory
+    designRequests: [],
+    drSettings: { is_open: true },
+    leaderboardSeen: {}, // profile_id → { month, order, seen_at }
   };
   const today = todayWIB();
   const m = currentMonthWIB();
@@ -878,6 +885,9 @@ export function createStore() {
   addLog(store, { role_id: 'people', actor_id: 'u-admin', actor_name: 'Admin Beyondcy', action: 'person_updated', summary: 'Dika', changes: { profile_id: 'u-dika', brands: { old: ['beefix'], new: ['beefix', 'homy8'] } }, created_at: new Date(Date.now() - 3 * 86400000).toISOString() });
   addLog(store, { role_id: 'maintenance', actor_id: 'u-admin', actor_name: 'Admin Beyondcy', action: 'maintenance_started', summary: 'Tracker', changes: { site: 'tracker', minutes: 60, ends_at: new Date(Date.now() - 2 * 86400000).toISOString() }, created_at: new Date(Date.now() - 2 * 86400000 - 3600 * 1000).toISOString() });
   addLog(store, { role_id: 'maintenance', actor_id: null, actor_name: 'Maintenance timer', action: 'maintenance_ended', summary: 'Tracker', changes: { site: 'tracker', reason: 'timer finished' }, created_at: new Date(Date.now() - 2 * 86400000).toISOString() }, { source: 'supabase' });
+
+  // ---------------------------------------------------------------- v8: design requests from the public form
+  seedDesignRequests(store, { addLog, uid });
 
   return store;
 }

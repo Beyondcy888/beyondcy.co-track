@@ -125,13 +125,18 @@ function AssigneePicker({ value, onChange, invalid, describedBy }) {
   );
 }
 
-export function ProjectDialog({ project = null, draftDate = null, onClose }) {
+/**
+ * `prefill` ({ name, description, dueDate }) and `onCreate(input)` (update v8, file 03 §5):
+ * "Create project from this request" opens this same form, filled in from the request, and
+ * saves through create_project_from_design_request() instead of the normal create.
+ */
+export function ProjectDialog({ project = null, draftDate = null, prefill = null, onCreate = null, heading = null, onClose }) {
   const ps = useProjects();
   const toast = useToast();
   const id = useId();
-  const [name, setName] = useState(project?.name ?? '');
-  const [description, setDescription] = useState(project?.description ?? '');
-  const [dueDate, setDueDate] = useState(project?.due_date ?? draftDate ?? '');
+  const [name, setName] = useState(project?.name ?? prefill?.name ?? '');
+  const [description, setDescription] = useState(project?.description ?? prefill?.description ?? '');
+  const [dueDate, setDueDate] = useState(project?.due_date ?? prefill?.dueDate ?? draftDate ?? '');
   const [assignees, setAssignees] = useState(project?.assignees ?? []);
   const [errors, setErrors] = useState({});
   const [error, setError] = useState(null);
@@ -156,7 +161,7 @@ export function ProjectDialog({ project = null, draftDate = null, onClose }) {
     setBusy(true);
     setError(null);
     const input = { name: name.trim(), description: description.trim(), dueDate, assignees };
-    const r = existing ? await ps.update(existing, input) : await ps.create(input);
+    const r = onCreate && !existing ? await onCreate(input) : existing ? await ps.update(existing, input) : await ps.create(input);
     setBusy(false);
     if (r.error) {
       if (r.projectId) setCreatedId(r.projectId);
@@ -174,7 +179,7 @@ export function ProjectDialog({ project = null, draftDate = null, onClose }) {
       <form className="pd-form" onSubmit={submit} noValidate>
         <header className="modal-head">
           <h2 id={`${id}-title`} className="modal-title">
-            {editing ? 'Edit project' : 'New project'}
+            {heading ?? (editing ? 'Edit project' : 'New project')}
           </h2>
           <button type="button" className="icon-btn modal-close" onClick={onClose} disabled={busy}>
             <IconX width={18} height={18} />

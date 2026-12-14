@@ -25,14 +25,73 @@ NAME="$DAY"
 DIR="$WORK/beyondcy-backup-$DAY"
 rm -rf "$WORK"; mkdir -p "$DIR"
 
-# make pg_dump output safe for the Supabase SQL Editor
-clean_sql() {
+# Make pg_dump output safe for the Supabase SQL Editor.
+#
+# STRUCTURE (01_schema.sql): contains no text typed by people, so whole lines can be removed.
+clean_schema_sql() {
   sed -E \
     -e '/^\\(restrict|unrestrict)( |$)/d' \
     -e '/^DROP SCHEMA IF EXISTS public;$/d' \
     -e '/^CREATE SCHEMA public;$/d' \
     -e '/^COMMENT ON SCHEMA public IS /d' \
     -e '/^SET transaction_timeout/d'
+}
+
+# Functions that an event trigger depends on are left out of 01_schema.sql ($@ = their names).
+# Supabase keeps one of its own in schema public ("rls_auto_enable": switches Row Level Security
+# on for every new table). It cannot be dropped while its event trigger exists, so a restore
+# that tried to would stop at the very first file. It belongs to the platform: leave it alone.
+skip_functions() {
+  if [ "$#" -eq 0 ]; then cat; return; fi
+  awk -v names="$*" '
+    BEGIN { n = split(names, list, " "); for (i = 1; i <= n; i++) keep[list[i]] = 1; skipping = 0; tag = "" }
+    function fn_of(line, prefix,    rest, name) {            # name of public.<name>() right after <prefix>, or ""
+      if (index(line, prefix) != 1) return ""
+      rest = substr(line, length(prefix) + 1)
+      name = rest; sub(/\(.*/, "", name)
+      return (name in keep) ? name : ""
+    }
+    skipping {
+      if (tag == "" && match($0, /AS \$[A-Za-z_]*\$/)) { tag = substr($0, RSTART + 3, RLENGTH - 3) }
+      if (tag != "" && index($0, tag ";") > 0 && $0 !~ /AS \$/) { skipping = 0; tag = "" }
+      else if (tag != "" && $0 ~ /AS \$/ && index(substr($0, RSTART + RLENGTH), tag ";") > 0) { skipping = 0; tag = "" }
+      next
+    }
+    fn_of($0, "DROP FUNCTION IF EXISTS public.") != "" { next }
+    fn_of($0, "CREATE FUNCTION public.") != "" {
+      skipping = 1; tag = ""
+      if (match($0, /AS \$[A-Za-z_]*\$/)) { tag = substr($0, RSTART + 3, RLENGTH - 3); if (index(substr($0, RSTART + RLENGTH), tag ";") > 0) { skipping = 0; tag = "" } }
+      next
+    }
+    /^(REVOKE|GRANT) .* ON FUNCTION public\./ {
+      line = $0; sub(/^.* ON FUNCTION public\./, "", line); name = line; sub(/\(.*/, "", name)
+      if (name in keep) next
+    }
+    /^COMMENT ON FUNCTION public\./ {
+      line = $0; sub(/^COMMENT ON FUNCTION public\./, "", line); name = line; sub(/\(.*/, "", name)
+      if (name in keep) next
+    }
+    { print }
+  '
+}
+
+# DATA (02 and 03-NN): text typed by people can span several lines and can contain ANY line,
+# including one that looks like a line of the dump itself. Removing lines "by what they look
+# like" could delete the line that closes a piece of text and turn the next row's text into
+# SQL commands when the backup is restored. So here only pg_dump's own lines are removed:
+#   - in the header (before the first row of data): "\restrict <key>" and "SET transaction_timeout"
+#   - anywhere: the one line that is exactly "\unrestrict <the same key>". pg_dump makes up a
+#     new random key for every dump, so text stored in the database cannot contain it.
+# Everything else passes through byte for byte.
+clean_data_sql() {
+  awk '
+    BEGIN { header = 1; key = "" }
+    header && /^\\restrict [A-Za-z0-9]+$/ { key = substr($0, 11); next }
+    header && /^SET transaction_timeout/ { next }
+    header && /^(INSERT INTO |COPY |SELECT pg_catalog\.setval|-- Data for Name: )/ { header = 0 }
+    key != "" && $0 == ("\\unrestrict " key) { next }
+    { print }
+  '
 }
 
 header() {  # $1 = file, $2 = title, $3 = when to run
@@ -53,7 +112,9 @@ header "$F" "01 SCHEMA: tables, functions, triggers, security rules" \
                      from pg_policies where schemaname = 'storage' and tablename = 'objects' order by 1"
   echo
   # keep permissions (GRANT/REVOKE): some protections, e.g. the 'people' view, rely on them
-  "$PG_BIN/pg_dump" --no-owner --schema-only --schema=public --clean --if-exists | clean_sql
+  mapfile -t PLATFORM_FUNCS < <("${PSQL[@]}" -c "select distinct p.proname from pg_event_trigger e join pg_proc p on p.oid = e.evtfoid
+                                                    join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' order by 1")
+  "$PG_BIN/pg_dump" --no-owner --schema-only --schema=public --clean --if-exists | clean_schema_sql | skip_functions "${PLATFORM_FUNCS[@]}"
   echo
   echo "-- permissions exactly as at backup time (Supabase gives new tables broad default"
   echo "-- access, so everything is reset first, then the original grants are re-applied)"
@@ -73,13 +134,15 @@ header "$F" "01 SCHEMA: tables, functions, triggers, security rules" \
     union all
     select format('revoke all on function %I.%I(%s) from public, anon, authenticated, service_role;', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid))
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'
+       and not exists (select 1 from pg_event_trigger e where e.evtfoid = p.oid)
     union all
     select format('grant execute on function %I.%I(%s) to %s;', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid),
                   case when a.grantee = 0 then 'public' else quote_ident(r.rolname) end)
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       cross join lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
       left join pg_roles r on r.oid = a.grantee
-     where n.nspname = 'public' and a.grantee <> p.proowner"
+     where n.nspname = 'public' and a.grantee <> p.proowner
+       and not exists (select 1 from pg_event_trigger e where e.evtfoid = p.oid)"
 } >> "$F"
 
 echo "== 2/6 User accounts (02_auth_users.sql)"
@@ -87,7 +150,7 @@ F="$DIR/02_auth_users.sql"
 header "$F" "02 USER ACCOUNTS (logins keep their passwords)" \
   "Run SECOND. Accounts that already exist are skipped."
 "${DUMP[@]}" --data-only --column-inserts --on-conflict-do-nothing \
-  -t auth.users -t auth.identities | clean_sql >> "$F"
+  -t auth.users -t auth.identities | clean_data_sql >> "$F"
 
 echo "== 3/6 Tracker data (03-NN_data_<table>.sql)"
 # tables ordered so every table comes after the tables it refers to
@@ -112,7 +175,7 @@ for tbl in "${TABLES[@]}"; do
   header "$F" "03-$NN DATA: public.$tbl" "Run after 02, in number order (03-01, 03-02, ...)."
   {
     echo "alter table public.\"$tbl\" disable trigger user;"
-    "${DUMP[@]}" --data-only --column-inserts -t "public.\"$tbl\"" | clean_sql
+    "${DUMP[@]}" --data-only --column-inserts -t "public.\"$tbl\"" | clean_data_sql
     "${PSQL[@]}" -c "select format('select setval(%L, coalesce((select max(%I) from public.%I), 1), (select count(*) > 0 from public.%I));',
                                    pg_get_serial_sequence(format('public.%I', c.relname), a.attname), a.attname, c.relname, c.relname)
                        from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
@@ -153,6 +216,8 @@ header "$F" "04 FINISH: sign-up trigger, storage buckets + rules, live updates, 
                             format('select cron.schedule(%L, %L, %L);', jobname, schedule, command)
                        from cron.job where jobname like 'beyondcy-%' order by jobname"
   fi
+  echo; echo "-- signed-out visitors: only the public form functions (also covers functions the platform itself adds)"
+  echo "do \$\$ begin if to_regprocedure('public.harden_api_access()') is not null then perform public.harden_api_access(); end if; end \$\$;"
   echo; echo "-- check: row counts after restore"
   echo "select 'auth.users' as table_name, count(*) from auth.users"
   for tbl in "${TABLES[@]}"; do echo "union all select 'public.$tbl', count(*) from public.\"$tbl\""; done

@@ -23,6 +23,16 @@ import { MaintenanceAdminPage, MaintenancePreview, RequireExempt } from './maint
 import { ToastProvider } from './ui/Toast.jsx';
 import { ConfirmProvider } from './ui/Confirm.jsx';
 import { PageHeader } from './layout/PageHeader.jsx';
+import { DesignRequestsPage } from './designRequests/DesignRequestsPage.jsx';
+import { LeaderboardPage } from './leaderboard/LeaderboardPage.jsx';
+
+/** Update v8: the Leaderboard is for the tracker team: admins, and staff with at least one tracker. */
+function RequireTeam({ children }) {
+  const { profile } = useAuth();
+  const app = useAppData();
+  if (!profile?.role?.is_admin && !app.myTrackers.length) return <Navigate to="/" replace />;
+  return children;
+}
 
 // The connection-test page only exists on the dev server (08 §5); it is not in production builds.
 const DevCheck = import.meta.env.DEV ? lazy(() => import('./dev/DevCheck.jsx')) : null;
@@ -168,6 +178,24 @@ function RoutesInner() {
               <RequireAdmin>
                 <PeoplePage />
               </RequireAdmin>
+            }
+          />
+          {/* update v8 (file 03): admins only; staff and stakeholders get the usual "not yours" handling */}
+          <Route
+            path="design-requests"
+            element={
+              <RequireAdmin>
+                <DesignRequestsPage />
+              </RequireAdmin>
+            }
+          />
+          {/* update v8 (file 05): the whole team (admins and staff); stakeholders never reach the tracker */}
+          <Route
+            path="leaderboard"
+            element={
+              <RequireTeam>
+                <LeaderboardPage />
+              </RequireTeam>
             }
           />
           <Route

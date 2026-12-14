@@ -4,6 +4,7 @@
 // Notes pictures follow the brands a person handles (brand_members).
 import { addLog, blankItem, brandsOf, computeItem, hasBrand, isAdminPerson, sendNudge, uid } from './store.js';
 import { todayWIB } from '../../lib/time.js';
+import { createV8Mock } from './v8.js';
 
 const RLS = { message: 'new row violates row-level security policy for table "content_items"', code: '42501' };
 const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -72,6 +73,7 @@ export function createMockApi(store, personaRef) {
       if (kind === 'target') s.h.onTarget?.(event, payload);
     });
   const log = (entry) => addLog(store, entry);
+  let v8 = null; // update v8: design requests + leaderboard (./v8.js), made below
 
   // ---------------------------------------------------------------- v3: projects (06_update_v3.sql §3)
   const projectSubs = new Set();
@@ -123,6 +125,8 @@ export function createMockApi(store, personaRef) {
       logProject(action, project, { ...changes, project_id: project.id }, actor);
     }
     emitProject('projects', 'UPDATE', project);
+    // v8: projects_sync_design_request() (a linked request follows the project's status)
+    if (changes.status) v8?.onProjectStatus(project, actor);
     return { row: project };
   }
 
@@ -356,6 +360,7 @@ export function createMockApi(store, personaRef) {
       store.projectAssignees = store.projectAssignees.filter((a) => a.project_id !== id);
       logProject('project_deleted', project, { deleted_row: clone(project) });
       emitProject('projects', 'DELETE', { id });
+      v8?.onProjectDeleted(id); // v8: the request keeps its status and simply has no project any more
       return ok({ id });
     },
     async addProjectAssignees(projectId, profileIds) {
@@ -759,6 +764,15 @@ export function createMockApi(store, personaRef) {
       return () => subs.delete(s);
     },
   };
+
+  // ---------------------------------------------------------------- v8 (./v8.js)
+  /** The v7 assignee rule: active staff with at least one brand, or active admins. */
+  const assigneeOk = (pid) => {
+    const person = store.people.find((p) => p.id === pid);
+    return Boolean(person?.is_active && person.role_id !== 'stakeholder' && (person.role_id === 'admin' || store.brandMembers.some((m) => m.profile_id === pid)));
+  };
+  v8 = createV8Mock({ store, me, isAdmin, trackerLocked, log: (entry, opts) => addLog(store, entry, opts), uid, clone, wait, emitProject, assigneeOk });
+  Object.assign(api, v8.api, v8.hooks);
 
   // ---------------------------------------------------------------- dev hooks (window.__mock.api)
   /** A teammate edits an item (live updates and the "Load their version?" prompt). */

@@ -18,7 +18,7 @@ import { Avatar } from '../people/Avatar.jsx';
 import { FadeIn, SkeletonCircle, SkeletonLine, SkeletonRegion } from '../components/skeleton/Skeleton.jsx';
 import { DrawerSkeleton } from '../components/skeleton/PageSkeletons.jsx';
 import { RelativeTime } from '../ui/bits.jsx';
-import { IconBell, IconClock, IconDatabase, IconRefresh, IconSearch, IconWrench } from '../ui/icons.jsx';
+import { IconBell, IconClock, IconDatabase, IconPenNib, IconRefresh, IconSearch, IconWrench } from '../ui/icons.jsx';
 import { describeLogEntry, kindOf } from './describe.js';
 
 const PAGE = 100;
@@ -131,6 +131,18 @@ function Details({ details }) {
 }
 
 function Who({ who }) {
+  // update v8: source "Form": a request from the public design request form (not a verified person)
+  if (who.kind === 'form') {
+    return (
+      <span className="al-person">
+        <span className="al-badge al-badge--form" title="Sent through the public design request form">
+          <IconPenNib width={13} height={13} />
+          Form
+        </span>
+        <strong>Design request form</strong>
+      </span>
+    );
+  }
   if (who.kind === 'supabase') {
     return (
       <span className="al-badge al-badge--db" title="Edited directly in the Supabase dashboard, not in the app">
@@ -242,7 +254,7 @@ export function ActivityPage() {
   const today = useToday();
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState(''); // debounced
-  const [filter, setFilter] = useState(''); // '' · a brand id · 'nudge' · 'project' · 'people' · 'maintenance'
+  const [filter, setFilter] = useState(''); // '' · a brand id · 'nudge' · 'project' · 'people' · 'maintenance' · 'design_request' (v8)
   const [kind, setKind] = useState('');
   const [rows, setRows] = useState(null);
   const [error, setError] = useState(null);
@@ -262,7 +274,7 @@ export function ActivityPage() {
 
   const brands = useMemo(() => orderBrands(app.brands), [app.brands]);
   const params = useMemo(() => {
-    const isBrand = filter && !['nudge', 'project', 'people', 'maintenance'].includes(filter);
+    const isBrand = filter && !['nudge', 'project', 'people', 'maintenance', 'design_request'].includes(filter);
     return { query: search || null, brand: isBrand ? filter : null, category: isBrand ? null : filter || null };
   }, [filter, search]);
 
@@ -346,7 +358,7 @@ export function ActivityPage() {
     return groups;
   }, [shown]);
 
-  const filterName = { nudge: 'Nudge', project: 'Projects', people: 'People', maintenance: 'Maintenance' }[filter] ?? app.brandsById[filter]?.name;
+  const filterName = { nudge: 'Nudge', project: 'Projects', people: 'People', maintenance: 'Maintenance', design_request: 'Design requests' }[filter] ?? app.brandsById[filter]?.name;
   let empty = null;
   if (rows && !shown.length) {
     if (search) empty = `No activity matches "${search}"${filterName ? ` in ${filterName}` : ''}.`;
@@ -393,6 +405,7 @@ export function ActivityPage() {
         <span className="al-chip-sep" aria-hidden="true" />
         {chip('nudge', 'Nudge', <IconBell width={13} height={13} />)}
         {chip('project', 'Projects')}
+        {chip('design_request', 'Design requests', <IconPenNib width={13} height={13} />)}
         {chip('people', 'People')}
         {chip('maintenance', 'Maintenance', <IconWrench width={13} height={13} />)}
       </div>

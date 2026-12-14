@@ -10,10 +10,13 @@ import { trackerPages } from './nav.js';
 import { useSidebar } from './sidebarState.js';
 import { AvatarEditor } from '../people/AvatarEditor.jsx';
 import { Logo, LogoMark } from '../ui/bits.jsx';
-import { IconActivity, IconExternal, IconFlag, IconGrid, IconInbox, IconLayers, IconLogOut, IconMenu, IconPanel, IconTarget, IconUser, IconUsers, IconWrench, IconX } from '../ui/icons.jsx';
+import { IconActivity, IconExternal, IconFlag, IconGrid, IconInbox, IconLayers, IconLogOut, IconMenu, IconPanel, IconPenNib, IconRaceFlag, IconTarget, IconUser, IconUsers, IconWrench, IconX } from '../ui/icons.jsx';
 import { siteLink } from '../siteLinks.js';
+import { useDesignRequests } from '../designRequests/DesignRequestsProvider.jsx';
 
 function NavIcon({ icon, initial }) {
+  if (icon === 'pen') return <IconPenNib />; // update v8: Design Request
+  if (icon === 'race') return <IconRaceFlag />; // update v8: Leaderboard
   if (icon === 'master') return <IconLayers />;
   if (icon === 'me') return <IconUser />;
   if (icon === 'people') return <IconUsers />;
@@ -117,6 +120,8 @@ export function Sidebar() {
   const sb = useSidebar();
   const maintenance = useMaintenance();
   const attention = useAttentionCount();
+  const designRequests = useDesignRequests(); // update v8: admins only (0 / nothing for everyone else)
+  const newRequests = designRequests.newCount;
   const location = useLocation();
   const match = useMatch('/t/:roleId/*');
 
@@ -152,6 +157,8 @@ export function Sidebar() {
         >
           <IconMenu width={22} height={22} />
           <span className="sr-only">Open menu</span>
+          {/* update v8: new design requests wait in the menu (admins only) */}
+          {isAdmin && newRequests > 0 && <span className="topbar-dot" aria-hidden="true" />}
         </button>
         <Link to="/" className="topbar-mark">
           <LogoMark height={28} />
@@ -209,6 +216,8 @@ export function Sidebar() {
               />
               <NavItem to="/admin/targets" label="Targets" icon="target" />
               <NavItem to="/admin/projects" label="Projects" icon="flag" />
+              {/* update v8 (file 05): the whole team's race, right after Projects */}
+              <NavItem to="/leaderboard" label="Leaderboard" icon="race" />
               <NavItem to="/admin/activity" label="Activity Logs" icon="activity" />
 
               <p className="nav-section nav-wide">Trackers</p>
@@ -239,6 +248,15 @@ export function Sidebar() {
                   <span className="sr-only"> (opens in a new tab)</span>
                 </span>
               </a>
+              {/* update v8 (file 03): requests from the hidden public form, admins only, under Open Dashboard */}
+              <NavItem
+                to="/design-requests"
+                label="Design Request"
+                icon="pen"
+                className="nav-item--requests"
+                badge={newRequests > 0 ? newRequests : null}
+                badgeLabel={newRequests > 0 ? `${newRequests} new ${newRequests === 1 ? 'request' : 'requests'}` : null}
+              />
             </>
           ) : mine.length === 1 ? (
             <>
@@ -250,6 +268,9 @@ export function Sidebar() {
                   </li>
                 ))}
               </ul>
+              {/* update v8 (file 05): the Leaderboard, after the person's tracker pages */}
+              <span className="nav-sep" aria-hidden="true" />
+              <NavItem to="/leaderboard" label="Leaderboard" icon="race" />
             </>
           ) : (
             // brands in 2+ trackers (v7 §2): each tracker is its own section, like Admin's list
@@ -272,6 +293,9 @@ export function Sidebar() {
                   ),
                 )}
               </ul>
+              {/* update v8 (file 05): the Leaderboard, after the person's trackers */}
+              <span className="nav-sep" aria-hidden="true" />
+              <NavItem to="/leaderboard" label="Leaderboard" icon="race" />
             </>
           )}
         </nav>

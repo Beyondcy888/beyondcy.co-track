@@ -32,13 +32,16 @@ export function categoryOf(entry) {
 
 /** Which "type" an entry is, for the optional Created / Edited / Deleted filter. */
 export function kindOf(action = '') {
-  if (/_(created|set|added|started|sent)$/.test(action)) return 'created';
+  if (/_(created|set|added|started|sent|submitted)$/.test(action)) return 'created';
   if (/_(deleted|removed)$/.test(action)) return 'deleted';
   return 'edited';
 }
 
 export function whoOf(entry) {
   if (entry.action === 'maintenance_ended' && entry.changes?.reason === 'timer finished') return { kind: 'timer' };
+  // update v8: a request from the public form. The typed name is not a verified person, so it
+  // appears only inside the sentence; the actor is "Design request form" (source "Form").
+  if (entry.source === 'form') return { kind: 'form' };
   if (entry.source === 'supabase') return { kind: 'supabase' };
   return { kind: 'person', id: entry.actor_id ?? null, name: entry.actor_name || 'Someone' };
 }
@@ -244,10 +247,58 @@ export function describeLogEntry(entry, ctx = {}) {
       return { ...base, parts: [T(`ended ${site} maintenance early`)] };
     }
 
+    // ---------------------------------------------------------------- design requests (update v8, file 03 §8)
+    // Everything quoted here was typed in the public form: it stays plain text.
+    case 'design_request_submitted': {
+      const from = [c.requester_name, c.division ? `(${c.division})` : null].filter(Boolean).join(' ');
+      return {
+        ...base,
+        parts: [T('new design request '), S(c.code || 'DR'), T(` "${title}"${from ? ` from ${from}` : ''}`)],
+        details: c.deadline ? [{ label: 'Deadline', value: formatDate(String(c.deadline).slice(0, 10)), kind: 'text' }] : [],
+      };
+    }
+    case 'design_request_status_changed': {
+      const st = c.status ?? {};
+      const via = c.via_project ? ' via its project' : '';
+      const reason = st.new === 'rejected' && c.reason ? ` · reason: ${c.reason}` : '';
+      return {
+        ...base,
+        parts: [T('moved '), S(c.code || 'a design request'), T(` from ${DR_STATUS[st.old] ?? st.old ?? '—'} to ${DR_STATUS[st.new] ?? st.new ?? '—'}${via}${reason}`)],
+      };
+    }
+    case 'design_request_note_updated':
+      return {
+        ...base,
+        parts: [T('updated the notes on '), S(c.code || 'a design request')],
+        details: c.note ? [{ label: 'Internal notes', old: textOrDash(c.note.old), new: textOrDash(c.note.new), kind: 'text' }] : [],
+      };
+    case 'design_request_project_created':
+      return { ...base, parts: [T(`created the project "${c.project_name ?? title}" from `), S(c.code || 'a design request')] };
+    case 'design_request_deleted': {
+      const row = c.deleted_row ?? {};
+      const details = [
+        ['From', [row.requester_name, row.division ? `(${row.division})` : null].filter(Boolean).join(' ')],
+        ['Title', row.title],
+        ['Detail', row.detail],
+        ['Deadline', row.deadline ? formatDate(String(row.deadline).slice(0, 10)) : null],
+        ['Status', DR_STATUS[row.status] ?? row.status],
+      ]
+        .filter(([, v]) => v)
+        .map(([label, value]) => ({ label, value: String(value), kind: 'text' }));
+      if (Array.isArray(row.reference_links) && row.reference_links.length) details.push({ label: 'Links', value: row.reference_links, kind: 'links' });
+      return { ...base, parts: [T('deleted '), S(c.code || 'a design request'), T(` "${title}"`)], details, deleted: true };
+    }
+    case 'design_request_form_opened':
+      return { ...base, parts: [T('opened the design request form')] };
+    case 'design_request_form_closed':
+      return { ...base, parts: [T('closed the design request form')] };
+
     default:
       return { ...base, parts: [T(String(entry.action || 'made a change').replace(/_/g, ' '))] };
   }
 }
+
+const DR_STATUS = { new: 'New', in_progress: 'In progress', done: 'Done', rejected: 'Rejected' };
 
 /** '14:30 WIB' (with the date when it isn't today's). */
 export function wibTime(ts) {
