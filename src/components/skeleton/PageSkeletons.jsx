@@ -235,7 +235,7 @@ export function DashTableSkeleton({ rows = 6, cols = 7 }) {
   );
 }
 
-/** The Admin Dashboard: 4 boxes, 9 equal brand cards (circle + 2 lines), the calendar, two tables. */
+/** The Admin Dashboard: 4 boxes, 13 brand cards in two rows (circle + 2 lines), the calendar, two tables. */
 export function DashboardSkeleton({ month }) {
   return (
     <SkeletonRegion label="Loading the dashboard" className="sk-page">
@@ -244,14 +244,19 @@ export function DashboardSkeleton({ month }) {
         <div className="section-head">
           <SkeletonLine width={90} size="lg" />
         </div>
-        <div className="brand-cards sk-brand-cards" style={{ '--count': 12 }}>
-          {Array.from({ length: 12 }, (_, i) => (
-            <div key={i} className="sk-brand-card">
-              <SkeletonCircle size={24} />
-              <div className="sk-row-lines">
-                <SkeletonLine width="70%" size="sm" />
-                <SkeletonLine width="44%" size="lg" />
-              </div>
+        <div className="brand-cards sk-brand-cards" style={{ '--count': 13 }}>
+          {/* update v9: six on top, seven below (one scrolling row under 1024px) */}
+          {[6, 7].map((n) => (
+            <div key={n} className="brand-row">
+              {Array.from({ length: n }, (_, i) => (
+                <div key={i} className="sk-brand-card">
+                  <SkeletonCircle size={24} />
+                  <div className="sk-row-lines">
+                    <SkeletonLine width="70%" size="sm" />
+                    <SkeletonLine width="44%" size="lg" />
+                  </div>
+                </div>
+              ))}
             </div>
           ))}
         </div>

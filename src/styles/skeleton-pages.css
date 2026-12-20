@@ -137,6 +137,8 @@
 
 .sk-brand-card {
   display: flex;
+  flex: none;
+  width: 152px;
   flex-direction: column;
   justify-content: space-between;
   gap: 8px;
@@ -144,6 +146,13 @@
   padding: 10px 12px;
   border-radius: var(--r-panel);
   background: linear-gradient(160deg, #1e1d25 0%, #17161c 62%, #151419 100%);
+}
+
+@media (min-width: 1024px) {
+  .sk-brand-card {
+    flex: 1 1 0;
+    width: auto;
+  }
 }
 
 .sk-brand-card .sk {

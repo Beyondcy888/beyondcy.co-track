@@ -577,6 +577,11 @@ export const supabaseApi = {
   getLeaderboard: () => supabase.rpc('get_leaderboard'),
   /** Remember the podium order this person has just watched (for the one-time takeover). */
   markLeaderboardSeen: (order) => supabase.rpc('mark_leaderboard_seen', { p_order: order }),
+  /**
+   * Update v9 (file 05): one year of activity, a square per day. scope 'me' (the caller's own steps)
+   * or 'team' (everybody's, added up, no names); admins always get the team.
+   */
+  getActivityCalendar: (scope = 'me') => supabase.rpc('get_activity_calendar', { p_scope: scope }),
 
   // ------------------------------------------------------------ people (Admin)
   listPeople: () => supabase.from('profiles').select(PERSON_SELECT).order('display_name'),

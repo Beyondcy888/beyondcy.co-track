@@ -1,6 +1,6 @@
-// Leaderboard rules and words (update v8, file 05). Pure functions, tested in lbText.test.js.
-// The page gets everything from get_leaderboard(): the top 3, the caller's own numbers and team
-// totals. Nothing here ever asks for anybody else's numbers.
+// Leaderboard rules and words (update v8, file 05; rebuilt in update v9). Pure functions, tested in
+// lbText.test.js. The page gets everything from get_leaderboard() and get_activity_calendar(): the
+// top 3, the caller's own numbers and team totals. Nothing here ever asks for anybody else's numbers.
 
 /** 1st · 2nd · 3rd · 4th · 11th · 21st */
 export function ordinal(n) {
@@ -23,10 +23,10 @@ export function seenOrder(data) {
 }
 
 /**
- * Compare the podium on screen (or remembered) with the new one.
+ * Compare the top 3 on screen (or remembered) with the new one.
  *   changed: the order differs at all
- *   climbed: somebody stands higher than before, or is new on the podium (= a takeover)
- * If the order merely got shorter it is a quiet update, not a takeover.
+ *   climbed: somebody stands higher than before, or is new in the top 3 (= a change to act out)
+ * If the order merely got shorter it is a quiet update.
  */
 export function compareOrder(seen, order) {
   if (!seen) return { changed: false, climbed: false };
@@ -59,7 +59,7 @@ export function headline(seen, top, meId) {
   return null;
 }
 
-/** Two neighbours on the podium with the same number: the tie line shows. */
+/** Two neighbours in the top 3 with the same number: the tie line shows. */
 export const hasTie = (top) => top.some((p, i) => i > 0 && p.uploaded === top[i - 1].uploaded);
 
 /** "66%" · "8.4%" (one decimal under 10%) */
@@ -74,11 +74,11 @@ export function clockDigits(left) {
   return { days: Math.floor(s / 86400), hours: Math.floor((s % 86400) / 3600), minutes: Math.floor((s % 3600) / 60), seconds: s % 60 };
 }
 
-/** "Finishes Thu 31 Dec, 23:59 WIB. A new race starts on the 1st." from ends_at (00:00 WIB on the 1st). */
+/** "Finishes Thu 31 Dec, 23:59 WIB" from ends_at (00:00 WIB on the 1st). */
 export function finishText(endsAt) {
   const last = new Date(Date.parse(endsAt) - 60000);
   const day = last.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Jakarta' }).replace(',', '');
-  return `Finishes ${day}, 23:59 WIB. A new race starts on the 1st.`;
+  return `Finishes ${day}, 23:59 WIB`;
 }
 
 /** How far the month is (0 → 1), on the server's clock. */
@@ -88,22 +88,127 @@ export function monthElapsed(data, nowMs = Date.parse(data.server_now)) {
   return Math.min(1, Math.max(0, 1 - Math.max(0, Date.parse(data.ends_at) - nowMs) / span));
 }
 
-/** "Your month": the sentence under the big number, as parts ({ text } | { strong }). */
-export function standingParts(me, top) {
-  if (!me.pos) return { quiet: true, parts: [{ text: 'No uploads yet this month. Your first one puts you on the board.' }] };
+/**
+ * "Your month": the one place line (update v9, 04 §5). { strong, rest } where `strong` is the
+ * place ("5th") and `rest` what follows the dot; a person without uploads only has `rest`.
+ */
+export function placeLine(me) {
+  if (!me || me.pos == null) return { strong: null, rest: 'No uploads yet' };
   if (me.pos === 1) {
-    const gap = top[1] ? top[0].uploaded - top[1].uploaded : null;
-    const tail = gap === null ? '.' : gap === 0 ? ', level with 2nd. You got there first.' : `, ${gap} ahead of 2nd.`;
-    return { parts: [{ text: 'You are ' }, { strong: 'leading' }, { text: ` the race${tail}` }] };
+    if (me.lead == null) return { strong: '1st', rest: null };
+    return { strong: '1st', rest: me.lead > 0 ? `${me.lead} ahead` : 'level with 2nd' };
   }
-  if (me.pos <= 3) {
-    const need = Math.max(1, (top[me.pos - 2]?.uploaded ?? me.uploaded) - me.uploaded + 1);
-    return { parts: [{ text: 'You are on the podium in ' }, { strong: ordinal(me.pos) }, { text: '. ' }, { strong: `${need} more` }, { text: ` to take ${ordinal(me.pos - 1)}.` }] };
-  }
+  return { strong: ordinal(me.pos), rest: me.to_next == null ? null : `${me.to_next} to pass ${ordinal(me.pos - 1)}` };
+}
+
+/** "▲ 6" / "▼ 3" against the same point of last month; null when level (the chip is hidden). */
+export function deltaChip(now, then) {
+  const d = (now ?? 0) - (then ?? 0);
+  if (!d) return null;
+  return { up: d > 0, text: `${d > 0 ? '▲' : '▼'} ${Math.abs(d)}` };
+}
+
+/** A whole percentage, capped at 100; null when there is nothing to divide by. */
+export function sharePct(part, whole) {
+  if (!(whole > 0)) return null;
+  return Math.min(100, Math.max(0, Math.round((part / whole) * 100)));
+}
+
+/**
+ * The tug of war's knot (04 §2): how far from the centre, as a share of the rope's half-length.
+ * Positive = toward the Reels side. Never more than 38%, so it never reaches a team.
+ */
+export function knotShift(reels, feed) {
+  const sum = reels + feed;
+  if (!(sum > 0)) return 0;
+  return ((reels - feed) / sum) * 0.38;
+}
+
+/**
+ * This month against last month, up to the same day of each (the owner's request, 21 Dec 2026):
+ * "last month on this day the team had X uploads; this month it has Y". `then` is what the team had
+ * at this same point of last month (team.last_month_by_now), `final` what last month ended with.
+ * One short verdict, nothing more.
+ */
+export function paceCompare(data) {
+  const day = Number(String(data.today).slice(8, 10));
+  const [y, m] = String(data.last_month.month).split('-').map(Number);
+  const thenDay = Math.min(day, new Date(Date.UTC(y, m, 0)).getUTCDate()); // the 31st against a 30-day month: its last day
+  const now = data.team.uploaded ?? 0;
+  const then = data.team.last_month_by_now ?? 0;
+  const lastMonth = monthName(data.last_month.month);
+  const d = now - then;
   return {
-    parts: [{ text: 'You are ' }, { strong: ordinal(me.pos) }, { text: '. ' }, { strong: `${me.to_podium} more` }, { text: `${me.to_podium === 1 ? ' upload' : ' uploads'} would put you on the podium.` }],
+    day,
+    thenDay,
+    now,
+    then,
+    final: data.team.last_month ?? 0,
+    thisMonth: monthName(data.month),
+    lastMonth,
+    tone: d > 0 ? 'ahead' : d < 0 ? 'behind' : 'level',
+    verdict: d > 0 ? `${d} more than ${lastMonth} at this point` : d < 0 ? `${-d} fewer than ${lastMonth} at this point` : `Level with ${lastMonth} at this point`,
+    short: d > 0 ? `${d} ahead of ${lastMonth}` : d < 0 ? `${-d} behind ${lastMonth}` : `Level with ${lastMonth}`, // for the small staff card
   };
 }
 
-export const WEEKDAY_LETTERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-export const WEEKDAY_PLURAL = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];
+export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+export const WEEKDAYS_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+// ------------------------------------------------------------------ the activity calendar (file 05)
+const DAY_MS = 86400000;
+const utc = (iso) => Date.parse(`${iso}T00:00:00Z`);
+const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
+/** 0 = Monday … 6 = Sunday */
+const mondayIndex = (isoDate) => (new Date(utc(isoDate)).getUTCDay() + 6) % 7;
+
+/**
+ * The grid from `from` to `to`: columns are weeks (Monday on top), the first column is the week
+ * that contains `from`. Cells outside the range are null (a gap, not a square).
+ * → { weeks: [[iso | null × 7]], months: [{ col, label }] } (a month's name sits above the
+ * column where its 1st falls).
+ */
+export function calendarGrid(from, to) {
+  const start = utc(from) - mondayIndex(from) * DAY_MS;
+  const end = utc(to);
+  const first = utc(from);
+  const weeks = [];
+  const months = [];
+  for (let col = 0, t = start; t <= end; col += 1) {
+    const week = [];
+    for (let row = 0; row < 7; row += 1, t += DAY_MS) {
+      const inside = t >= first && t <= end;
+      const day = inside ? iso(t) : null;
+      week.push(day);
+      if (day && day.endsWith('-01')) months.push({ col, label: new Date(t).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }) });
+    }
+    weeks.push(week);
+  }
+  return { weeks, months };
+}
+
+/** "Tue 15 Dec 2026" */
+export function dayText(isoDate) {
+  return new Date(utc(isoDate)).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).replace(',', '');
+}
+
+/** "9 Dec" */
+export function shortDay(isoDate) {
+  return new Date(utc(isoDate)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
+
+/** A square's tooltip: "Tue 15 Dec 2026 · 4 steps" / "… · no steps"; nothing for a future day. */
+export function dayTooltip(isoDate, steps, today) {
+  if (isoDate > today) return null;
+  return `${dayText(isoDate)} · ${steps ? plural(steps, 'step') : 'no steps'}`;
+}
+
+/** The legend's ranges from `bounds` (the smallest n for level 1…4): "1–2 steps", "3–4 steps", "8+ steps". */
+export function levelRange(bounds, level) {
+  if (level === 0) return 'No steps';
+  const lo = bounds?.[level - 1];
+  const hi = bounds?.[level];
+  if (lo == null) return '';
+  if (hi == null) return `${lo}+ steps`;
+  return hi - 1 > lo ? `${lo}–${hi - 1} steps` : plural(lo, 'step');
+}

@@ -370,7 +370,7 @@ export function createV8Mock(ctx) {
 
 // ---------------------------------------------------------------------------------- leaderboard
 /** lb_standings(from, to): staff ranking by Uploaded content, credited to the PIC, by publish date. */
-function standings(store, from, to) {
+export function standings(store, from, to) {
   const groups = new Map();
   for (const ci of store.items) {
     if (ci.status !== 'uploaded' || !ci.pic_id || !ci.publish_date || ci.publish_date < from || ci.publish_date >= to) continue;

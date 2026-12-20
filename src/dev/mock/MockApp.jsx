@@ -116,9 +116,29 @@ export function MockApp() {
                 <button type="button" title="Somebody sends the public design request form (admins see the card, badge and toast)" onClick={() => api.remoteDesignRequest()}>
                   + Request
                 </button>
-                <button type="button" title="The person just off the podium uploads enough to take 1st (open the Leaderboard to see the takeover)" onClick={() => api.remoteTakeover()}>
-                  Takeover
-                </button>
+                {/* update v9: try the race, the tug of war and the "database not updated yet" state */}
+                <label>
+                  <span className="sr-only">Race test</span>
+                  <select
+                    value=""
+                    title="Leaderboard tests: the change plays on the open Leaderboard, or the next time it is opened"
+                    onChange={(e) => {
+                      if (e.target.value) api.lbScenario(e.target.value);
+                    }}
+                  >
+                    <option value="">Race test…</option>
+                    <option value="leader">2nd takes 1st (trip + trophy)</option>
+                    <option value="overtake">3rd takes 2nd (overtake)</option>
+                    <option value="newcomer">Newcomer takes 3rd</option>
+                    <option value="takeover">4th goes straight to 1st</option>
+                    <option value="reels">+1 Reels upload</option>
+                    <option value="feed">+1 Feed upload</option>
+                    <option value="two">Only two runners</option>
+                    <option value="one">Only one runner</option>
+                    <option value="nobody">Nobody yet</option>
+                    <option value="v8">Database not updated (toggle)</option>
+                  </select>
+                </label>
               </div>
             )}
           </UiProviders>

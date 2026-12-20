@@ -9,6 +9,7 @@
 import { addDays, currentMonthWIB, daysInMonth, monthStart, shiftMonth, todayWIB } from '../../lib/time.js';
 import { weekRange } from '../../lib/week.js';
 import { seedDesignRequests } from './v8.js';
+import { seedV9 } from './v9.js';
 
 export const ROLES = [
   { id: 'admin', name: 'Admin', is_admin: true, layout: null, sort_order: 0 },
@@ -20,6 +21,8 @@ export const ROLES = [
   { id: 'arki', name: 'ARKI', is_admin: false, layout: 'single', sort_order: 50 },
   { id: 'athero', name: 'Athero', is_admin: false, layout: 'single', sort_order: 60 },
   { id: 'everue', name: 'Everue', is_admin: false, layout: 'single', sort_order: 70 },
+  // update v9: Beyondcy's own Instagram, a tracker like Everue's (nobody has it until People gives it)
+  { id: 'beyondcy', name: 'Beyondcy', is_admin: false, layout: 'single', sort_order: 80 },
   // update v5: clients who only see the Beyond 360° Dashboard (10_update_v5.sql)
   { id: 'stakeholder', name: 'Stakeholder', is_admin: false, layout: null, sort_order: 90 },
 ];
@@ -37,6 +40,7 @@ export const BRANDS = [
   { id: 'arki', name: 'ARKI', instagram_handle: null, sort_order: 60 },
   { id: 'athero', name: 'Athero', instagram_handle: 'atheroarena', sort_order: 61 },
   { id: 'everue', name: 'Everue', instagram_handle: 'everue.id', sort_order: 62 },
+  { id: 'beyondcy', name: 'Beyondcy', instagram_handle: 'beyondcy.co', sort_order: 63 },
 ];
 
 export const ROLE_BRANDS = [
@@ -52,6 +56,7 @@ export const ROLE_BRANDS = [
   ['arki', 'arki'],
   ['athero', 'athero'],
   ['everue', 'everue'],
+  ['beyondcy', 'beyondcy'],
 ].map(([role_id, brand_id]) => ({ role_id, brand_id }));
 
 export const PILLARS = ['Design', 'Education', 'Portfolio', 'Interview', 'Comedy'].map((name, i) => ({
@@ -888,6 +893,9 @@ export function createStore() {
 
   // ---------------------------------------------------------------- v8: design requests from the public form
   seedDesignRequests(store, { addLog, uid });
+
+  // ---------------------------------------------------------------- v9: calendar history, "this point last month"
+  seedV9(store);
 
   return store;
 }

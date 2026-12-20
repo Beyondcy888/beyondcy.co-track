@@ -11,6 +11,7 @@ import { MaintenanceBar } from '../maintenance/MaintenanceAdminPage.jsx';
 import { listenForNavigation, resync } from '../push/push.js';
 import { Sidebar } from './Sidebar.jsx';
 import { SidebarContext, useSidebarController } from './sidebarState.js';
+import { usePageLock } from './usePageLock.js';
 
 /** Push notifications (update v4, file 06): re-save this device silently, and follow taps on notifications. */
 function PushHooks() {
@@ -48,6 +49,7 @@ function AccessWatcher() {
 
 export function Shell() {
   const sidebar = useSidebarController();
+  usePageLock(); // update v9 (file 08): on phones, the page behind an open popup or menu does not scroll
   const state = sidebar.pinned ? 'pinned' : 'hidden';
   return (
     <MonthProvider>

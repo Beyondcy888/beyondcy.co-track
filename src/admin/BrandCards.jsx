@@ -3,7 +3,7 @@
 // Clicking a card opens that brand's tracker page.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { brandHref, brandStyle, orderBrands } from '../config/brandStyle.js';
+import { BRAND_TOP_ROW, brandHref, brandStyle, orderBrands } from '../config/brandStyle.js';
 import { useAppData } from '../data/AppDataProvider.jsx';
 import { isInMonth, monthLabel } from '../lib/time.js';
 import { IconArrowUpRight } from '../ui/icons.jsx';
@@ -71,6 +71,9 @@ export function BrandCards({ items, month }) {
   }, [items, month]);
 
   const brands = useMemo(() => orderBrands(app.brands), [app.brands]);
+  // update v9 (file 07 §4): two rows on desktop, six on top and the rest (seven) below, each row
+  // filling the same width. Below 1024px the rows dissolve into the one long row that scrolls.
+  const rows = useMemo(() => [brands.slice(0, BRAND_TOP_ROW), brands.slice(BRAND_TOP_ROW)].filter((r) => r.length), [brands]);
 
   // on narrower screens the row scrolls sideways: fade the edge where more cards are waiting
   const rowRef = useRef(null);
@@ -104,17 +107,21 @@ export function BrandCards({ items, month }) {
           {(edges.more || edges.before) && <span className="brands-scroll-hint"> · scroll sideways for all {brands.length}</span>}
         </p>
       </div>
-      <ul ref={rowRef} className="brand-cards" style={{ '--count': brands.length }} data-before={edges.before} data-more={edges.more}>
-        {brands.map((brand) => (
-          <BrandCard
-            key={brand.id}
-            brand={brand}
-            count={counts[brand.id] ?? 0}
-            period={period}
-            href={brandHref(brand.id, app.rolesById[app.roleOfBrand[brand.id]])}
-          />
+      <div ref={rowRef} className="brand-cards" style={{ '--count': brands.length }} data-before={edges.before} data-more={edges.more}>
+        {rows.map((row, i) => (
+          <ul key={i} className="brand-row" data-row={i + 1}>
+            {row.map((brand) => (
+              <BrandCard
+                key={brand.id}
+                brand={brand}
+                count={counts[brand.id] ?? 0}
+                period={period}
+                href={brandHref(brand.id, app.rolesById[app.roleOfBrand[brand.id]])}
+              />
+            ))}
+          </ul>
         ))}
-      </ul>
+      </div>
     </section>
   );
 }

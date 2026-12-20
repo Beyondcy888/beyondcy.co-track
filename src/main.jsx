@@ -28,7 +28,8 @@ import './styles/control.css';
 import './styles/nudge.css';
 import './styles/clock.css';
 import './styles/v7.css'; // update v7: brand-level access (People, PIC choosers)
-import './styles/v8.css'; // update v8: Design Request section + Leaderboard
+import './styles/v8.css'; // update v8: Design Request section
+import './styles/v9.css'; // update v9: the Leaderboard (flip clock, race, cards, activity calendar)
 import './styles/phone.css'; // last: the phone layouts (update v6, file 03)
 import App from './App.jsx';
 

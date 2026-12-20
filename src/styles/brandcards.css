@@ -1,4 +1,5 @@
-/* Brand cards on the Admin Dashboard (update v3, 04 §2; compact 2 × 6 tiles since update v7, 02 §3).
+/* Brand cards on the Admin Dashboard (update v3, 04 §2; compact tiles in two rows since update v7,
+   02 §3; six on top and seven below since update v9, 07 §4).
    Dark cards; each has a soft glow in its brand's colour from the top-left corner, a faint
    large logo in the background, a small logo, the name and the uploads of the month.
    Text sits on the dark area; the colour is used for the glow and the logo only. */
@@ -7,13 +8,12 @@
   margin-bottom: 40px;
 }
 
-/* below 1024px: ONE long row of all twelve tiles in the owner's order, scrolling sideways with
-   snap; the tiles keep a fixed width, and the edge where more are waiting fades out */
+/* below 1024px: ONE long row of all thirteen tiles in the owner's order, scrolling sideways with
+   snap; the tiles keep a fixed width, and the edge where more are waiting fades out. The two
+   rows of the markup dissolve (display: contents), so every tile sits in the one scrolling row. */
 .brand-cards {
   --gap: 10px;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 152px;
+  display: flex;
   gap: var(--gap);
   margin: -6px -4px 0;
   padding: 6px 4px 12px;
@@ -25,16 +25,33 @@
   scrollbar-color: var(--line) transparent;
 }
 
-/* 1024px and wider: a 6-column grid, two rows, all twelve tiles the same size */
+.brand-row {
+  display: contents;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 1024px and wider: two rows of equal-width tiles in the same total width (six on top, seven
+   below, so the second row's tiles are a little narrower), both rows the same height */
 @media (min-width: 1024px) {
   .brand-cards {
-    grid-auto-flow: row;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    grid-auto-columns: auto;
+    display: grid;
     grid-auto-rows: 1fr;
     padding-bottom: 6px;
     overflow: visible;
     scroll-snap-type: none;
+  }
+
+  .brand-row {
+    display: flex;
+    gap: var(--gap);
+    min-width: 0;
+  }
+
+  .brand-cards .brand-cards-item {
+    flex: 1 1 0;
+    width: auto;
   }
 
   .brand-cards[data-more],
@@ -71,6 +88,8 @@
 
 .brand-cards-item {
   display: flex;
+  flex: none;
+  width: 152px;
   min-width: 0;
   scroll-snap-align: start;
 }

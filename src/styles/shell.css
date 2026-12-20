@@ -1,6 +1,12 @@
 /* App shell: sidebar on --panel, the page on an --ink surface with the 20px shell radius.
    The main column fills all the space beside the sidebar (no max width; 09 §3).
-   The sidebar is pinned, hidden, or peeking over the content (09 §4); it moves by transform only. */
+   The sidebar is pinned, hidden, or peeking over the content (09 §4); it moves by transform only.
+
+   ONE SCROLLER PER SCREEN (update v9, file 08). Above 720px the page scrolls inside .app-main and
+   the document never scrolls: nothing may add height outside the shell, and nothing inside
+   .app-main may be positioned against the document. At 720px and below the document scrolls and
+   .app-main does not. Popups lock the page behind them (layout/usePageLock.js). New full-height
+   screens use 100dvh (with 100vh before it) and scroll inside. */
 
 .skip-link {
   position: absolute;
@@ -21,11 +27,17 @@
 
 .app {
   --main-left: var(--sidebar-w);
+  /* flow-root: .app-main's 8px top margin stays inside the shell. Without it the margin collapsed
+     out through .app and pushed the whole page 8px down: a second, document scrollbar (v9, file 08) */
+  display: flow-root;
   min-height: 100vh;
   background: var(--panel);
 }
 
 .app-main {
+  /* positioned: visually hidden 1px helpers inside (.sr-only, the switch's input) are placed against
+     this scroller, not against the document, which they used to stretch by hundreds of px (v9, file 08) */
+  position: relative;
   min-width: 0;
   height: calc(100vh - 16px);
   margin: 8px 8px 8px var(--main-left);

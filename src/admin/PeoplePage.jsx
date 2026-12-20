@@ -211,7 +211,7 @@ function AccessPanel({ person, draft, setDraft, error, busy, onCancel, onSave })
                 </div>
               );
             })}
-            {/* the one-brand trackers (Beefix, Homy8, ARKI, Athero, Everue) are not part of any group */}
+            {/* the one-brand trackers (Beefix, Homy8, ARKI, Athero, Everue, Beyondcy) are not part of any group */}
             {singles.length > 0 && (
               <div className="access-group access-group--singles">
                 <div className="access-group-head">
