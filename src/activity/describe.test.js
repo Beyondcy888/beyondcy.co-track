@@ -110,3 +110,36 @@ describe('Design request wording', () => {
     expect(sentence(describeLogEntry(dr('design_request_form_opened'), ctx))).toBe('opened the design request form');
   });
 });
+
+// update v10 (file 01 §9): the Backoffice in the Activity Logs
+describe('Backoffice wording', () => {
+  const bo = (action, changes, extra = {}) => entry(action, changes, { summary: 'Beefix', item_id: null, role_id: 'backoffice', actor_name: 'Yoan', category: 'backoffice', ...extra });
+  const upload = { account: 'beefix', section: 'posts', platform: 'instagram', source: 'file', file: 'posts.csv', new: 14, changed: 3, same: 20, removed: 0, upload_id: 'x' };
+
+  it('an upload and typed numbers', () => {
+    const d = describeLogEntry(bo('backoffice_published', upload), ctx);
+    expect(d.who).toMatchObject({ kind: 'person', name: 'Yoan' });
+    expect(sentence(d)).toBe('updated Beefix · Posts · Instagram: 14 new, 3 changed');
+    expect(d.parts[1]).toEqual({ strong: 'Beefix · Posts · Instagram' });
+    expect(d.details[0]).toMatchObject({ label: 'File', value: 'posts.csv' });
+    const typed = describeLogEntry(bo('backoffice_published', { ...upload, section: 'summary', platform: '', source: 'manual', file: null, new: 1, changed: 0, removed: 2 }), ctx);
+    expect(sentence(typed)).toBe('typed numbers for Beefix · Executive summary: 1 new, 2 removed');
+    expect(typed.details).toEqual([]);
+    expect(sentence(describeLogEntry(bo('backoffice_published', { ...upload, section: 'ads', platform: 'meta' }), ctx))).toBe('updated Beefix · Campaigns · Meta: 14 new, 3 changed');
+  });
+
+  it('an undo', () => {
+    const d = describeLogEntry(bo('backoffice_undone', { account: 'beefix', section: 'posts', platform: 'instagram', file: 'posts.csv', uploaded_at: '2026-12-22T07:05:00Z', uploaded_by: 'Anne' }), ctx);
+    expect(sentence(d)).toBe('took back an upload of Beefix · Posts · Instagram');
+    expect(d.details[1].value).toBe('22 Dec, 14:05 WIB by Anne');
+  });
+
+  it('who sees what', () => {
+    const rule = (changes) => describeLogEntry(bo('backoffice_access_changed', changes, { summary: 'beefix.co' }), ctx);
+    expect(sentence(rule({ old: null, new: { all: false, accounts: ['beefix'] } }))).toBe('changed who sees what: beefix.co → Beefix');
+    expect(sentence(rule({ old: null, new: { all: true, accounts: [] } }))).toBe('changed who sees what: beefix.co → every account');
+    const removed = rule({ old: { all: false, accounts: ['behomy', 'homy8'] }, new: null });
+    expect(sentence(removed)).toBe('removed the rule beefix.co');
+    expect(removed.details[0]).toMatchObject({ old: 'Behomy, Homy8', new: '—' });
+  });
+});

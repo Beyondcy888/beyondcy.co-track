@@ -8,7 +8,8 @@ let seq = 0;
  * in the top layer, above an open drawer (a modal <dialog>) as well.
  *
  * toast(message, { tone, duration, action: { label, onClick } }) → dismiss()
- * A toast with an action (e.g. Undo after a calendar drag) stays clickable.
+ * A toast with an action (e.g. Undo after a calendar drag) stays clickable. `action` may also be a
+ * list (update v10: "Undo" and "See it on the dashboard"); one with `href` is a link to a new tab.
  */
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
@@ -24,7 +25,7 @@ export function ToastProvider({ children }) {
   const toast = useCallback(
     (message, { tone = 'default', duration = 3500, action = null } = {}) => {
       const id = ++seq;
-      setToasts((list) => [...list.slice(-3), { id, message, tone, action }]);
+      setToasts((list) => [...list.slice(-3), { id, message, tone, actions: [action].flat().filter(Boolean) }]);
       timers.current.set(
         id,
         setTimeout(() => dismiss(id), duration),
@@ -55,19 +56,26 @@ export function ToastProvider({ children }) {
       {children}
       <div ref={ref} popover="manual" className="toasts" role="status" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className={`toast toast-${t.tone}${t.action ? ' has-action' : ''}`}>
+          <div key={t.id} className={`toast toast-${t.tone}${t.actions.length ? ' has-action' : ''}${t.actions.length > 1 ? ' has-actions' : ''}`}>
             <span className="toast-msg">{t.message}</span>
-            {t.action && (
-              <button
-                type="button"
-                className="toast-action"
-                onClick={() => {
-                  dismiss(t.id);
-                  t.action.onClick();
-                }}
-              >
-                {t.action.label}
-              </button>
+            {t.actions.map((action) =>
+              action.href ? (
+                <a key={action.label} className="toast-action" href={action.href} target="_blank" rel="noopener noreferrer" onClick={() => dismiss(t.id)}>
+                  {action.label}
+                </a>
+              ) : (
+                <button
+                  key={action.label}
+                  type="button"
+                  className="toast-action"
+                  onClick={() => {
+                    dismiss(t.id);
+                    action.onClick();
+                  }}
+                >
+                  {action.label}
+                </button>
+              ),
             )}
           </div>
         ))}

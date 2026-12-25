@@ -6,6 +6,7 @@ import { addLog, blankItem, brandsOf, computeItem, hasBrand, isAdminPerson, send
 import { todayWIB } from '../../lib/time.js';
 import { createV8Mock } from './v8.js';
 import { createV9Mock } from './v9.js';
+import { createV10Mock } from './v10.js';
 
 const RLS = { message: 'new row violates row-level security policy for table "content_items"', code: '42501' };
 const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -777,6 +778,9 @@ export function createMockApi(store, personaRef) {
   // update v9 (./v9.js): the richer leaderboard answer, the activity calendar, the race switches
   const v9 = createV9Mock({ store, me, isAdmin, trackerLocked, clone, wait, uid });
   Object.assign(api, v9.api, v9.hooks);
+  // update v10 (./v10.js): the Backoffice (check, publish, undo, history, who sees what)
+  const v10 = createV10Mock({ store, me, isAdmin, trackerLocked, clone, wait, uid, addLog });
+  Object.assign(api, v10.api, v10.hooks);
 
   // ---------------------------------------------------------------- dev hooks (window.__mock.api)
   /** A teammate edits an item (live updates and the "Load their version?" prompt). */

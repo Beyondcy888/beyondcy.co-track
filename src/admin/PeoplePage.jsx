@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.js';
-import { brandHref, brandStyle } from '../config/brandStyle.js';
+import { domainOf, whatTheySee } from '../backoffice/lib/rules.js';
+import { brandHref, brandStyle, orderBrands } from '../config/brandStyle.js';
 import { useApi } from '../data/ApiContext.js';
 import { useAppData } from '../data/AppDataProvider.jsx';
 import { PageHeader } from '../layout/PageHeader.jsx';
@@ -129,12 +130,40 @@ const OPTION_NOTE = {
 };
 
 /**
+ * Which accounts someone sees on the dashboard as a stakeholder (update v10, file 06 §3): the rules of
+ * Backoffice → Access decide, from the part of the email after the @. Nothing while the rules aren't known.
+ */
+function StakeholderNote({ email, access, brands }) {
+  if (!access) return null;
+  const sees = whatTheySee(access, email, brands);
+  if (sees?.names) {
+    return (
+      <p className="access-sees">
+        Will see: {sees.names} (rule <span className="mono">{sees.rule}</span>)
+      </p>
+    );
+  }
+  return (
+    <p className="access-sees is-warn">
+      Will see nothing: no rule for <span className="mono">{domainOf(email)}</span> yet. Add it in <Link to="/admin/backoffice?tab=access">Backoffice → Access</Link>.
+    </p>
+  );
+}
+
+/** The same in the table: "Dashboard: Behomy, Behomy Group" · "Dashboard: every account" · "Dashboard: nothing yet" */
+function DashboardScope({ email, access, brands }) {
+  if (!access) return <span className="dim people-scope">Dashboard only</span>;
+  const names = whatTheySee(access, email, brands)?.names;
+  return <span className={`people-scope ${names ? 'dim' : 'is-warn'}`}>Dashboard: {names || 'nothing yet'}</span>;
+}
+
+/**
  * Opened, the dropdown shows: ○ Admin · ○ Stakeholder · ● Staff with brand checkboxes per
  * tracker ("select all" where a tracker has several brands; the one-brand trackers under "Others") ·
  * ○ No access, then Cancel / Save. Ticking a brand selects Staff; Admin, Stakeholder or No
  * access clear the brands.
  */
-function AccessPanel({ person, draft, setDraft, error, busy, onCancel, onSave }) {
+function AccessPanel({ person, draft, setDraft, error, busy, access, brands: accounts, onCancel, onSave }) {
   const app = useAppData();
   const id = useId();
   const chosen = new Set(draft.brands);
@@ -185,6 +214,7 @@ function AccessPanel({ person, draft, setDraft, error, busy, onCancel, onSave })
       <div className="access-opts" role="radiogroup" aria-label={`Access for ${person.display_name}`}>
         {radio('admin', 'Admin')}
         {radio('stakeholder', 'Stakeholder')}
+        {draft.access === 'stakeholder' && <StakeholderNote email={person.email} access={access} brands={accounts} />}
         <div className={`access-staff${draft.access === 'staff' ? ' is-on' : ''}`}>
           {radio('staff', 'Staff - choose brands:')}
           <div className="access-brands" role="group" aria-label="Brands">
@@ -246,7 +276,7 @@ function AccessPanel({ person, draft, setDraft, error, busy, onCancel, onSave })
  * ("Admin", "Stakeholder", "No access", "Beefix, Homy8", "Behomy (all 5)"). Your own row is locked.
  * `check(person, draft)` → a warning to confirm first, or null; `commit(person, draft)` → null or an error.
  */
-function AccessControl({ person, self, summary, check, commit }) {
+function AccessControl({ person, self, summary, access, brands, check, commit }) {
   const app = useAppData();
   const confirm = useConfirm();
   const buttonRef = useRef(null);
@@ -325,7 +355,7 @@ function AccessControl({ person, self, summary, check, commit }) {
       </button>
       {anchor && draft && (
         <Popover anchor={anchor} onClose={close} label={`Access for ${person.display_name}`} width={460} className="access-pop">
-          <AccessPanel person={person} draft={draft} setDraft={setDraft} error={error} busy={busy} onCancel={close} onSave={save} />
+          <AccessPanel person={person} draft={draft} setDraft={setDraft} error={error} busy={busy} access={access} brands={brands} onCancel={close} onSave={save} />
         </Popover>
       )}
     </div>
@@ -353,6 +383,8 @@ export function PeoplePage() {
   const toast = useToast();
   const [people, setPeople] = useState(null);
   const [error, setError] = useState(null);
+  const [access, setAccess] = useState(null); // who sees which account on the dashboard (v10); null: not known
+  const accounts = useMemo(() => orderBrands(app.brands), [app.brands]);
   const [reassign, setReassign] = useState([]); // [{ personId, name, groups: [{ brandId, brandName, roleId, count }] }]
 
   const load = useCallback(async () => {
@@ -374,6 +406,15 @@ export function PeoplePage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // only for the words beside a stakeholder: without an answer the page works as before
+  useEffect(() => {
+    let on = true;
+    api.boAccess().then((r) => on && !r.error && setAccess(r.data));
+    return () => {
+      on = false;
+    };
+  }, [api]);
 
   // someone else's access changed (another admin, live): read the page again
   const { accessVersion } = app;
@@ -577,10 +618,10 @@ export function PeoplePage() {
                             <td>
                               {group.kind === 'tracker' ? (
                                 <BrandChips person={person} brands={group.brands} />
+                              ) : group.kind === 'stakeholder' ? (
+                                <DashboardScope email={person.email} access={access} brands={accounts} />
                               ) : (
-                                <span className="dim people-scope">
-                                  {group.kind === 'admin' ? 'Every brand' : group.kind === 'stakeholder' ? 'Dashboard only' : '—'}
-                                </span>
+                                <span className="dim people-scope">{group.kind === 'admin' ? 'Every brand' : '—'}</span>
                               )}
                             </td>
                             <td>
@@ -588,6 +629,8 @@ export function PeoplePage() {
                                 person={person}
                                 self={person.id === profile?.id}
                                 summary={accessSummary(person, app)}
+                                access={access}
+                                brands={accounts}
                                 check={checkAccess}
                                 commit={commitAccess}
                               />

@@ -10,7 +10,7 @@ import { trackerPages } from './nav.js';
 import { useSidebar } from './sidebarState.js';
 import { AvatarEditor } from '../people/AvatarEditor.jsx';
 import { Logo, LogoMark } from '../ui/bits.jsx';
-import { IconActivity, IconExternal, IconFlag, IconGrid, IconInbox, IconLayers, IconLogOut, IconMenu, IconPanel, IconPenNib, IconRaceFlag, IconTarget, IconUser, IconUsers, IconWrench, IconX } from '../ui/icons.jsx';
+import { IconActivity, IconDrawer, IconExternal, IconFlag, IconGrid, IconInbox, IconLayers, IconLogOut, IconMenu, IconPanel, IconPenNib, IconRaceFlag, IconTarget, IconUser, IconUsers, IconWrench, IconX } from '../ui/icons.jsx';
 import { siteLink } from '../siteLinks.js';
 import { useDesignRequests } from '../designRequests/DesignRequestsProvider.jsx';
 
@@ -26,6 +26,7 @@ function NavIcon({ icon, initial }) {
   if (icon === 'activity') return <IconActivity />;
   if (icon === 'wrench') return <IconWrench />;
   if (icon === 'inbox') return <IconInbox />;
+  if (icon === 'drawer') return <IconDrawer />; // update v10: Backoffice
   return <span className="nav-initial">{initial}</span>;
 }
 
@@ -215,6 +216,8 @@ export function Sidebar() {
                 badgeLabel={attention > 0 ? `${attention} overdue or waiting for review` : null}
               />
               <NavItem to="/admin/targets" label="Targets" icon="target" />
+              {/* update v10 (file 01): the numbers of the Dashboard */}
+              <NavItem to="/admin/backoffice" label="Backoffice" icon="drawer" />
               <NavItem to="/admin/projects" label="Projects" icon="flag" />
               {/* update v8 (file 05): the whole team's race, right after Projects */}
               <NavItem to="/leaderboard" label="Leaderboard" icon="race" />

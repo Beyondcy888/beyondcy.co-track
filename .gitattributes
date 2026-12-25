@@ -1,3 +1,7 @@
 # Shell scripts run on the Linux GitHub runner (the backup job): always LF line endings,
 # also when checked out on Windows with core.autocrlf.
 *.sh text eol=lf
+
+# The test files of the Backoffice (update v10) are read byte for byte: some are UTF-16, some have
+# line breaks inside a caption. Git must never change their line endings.
+src/backoffice/lib/__fixtures__/*.csv -text

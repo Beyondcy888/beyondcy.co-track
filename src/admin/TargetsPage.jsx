@@ -3,9 +3,11 @@ import { useSearchParams } from 'react-router-dom';
 import { useApi } from '../data/ApiContext.js';
 import { useAppData } from '../data/AppDataProvider.jsx';
 import { useMonth } from '../data/MonthContext.jsx';
+import { useToday } from '../data/useNow.js';
 import { PageHeader } from '../layout/PageHeader.jsx';
 import { friendlyError } from '../lib/errors.js';
 import { sumTargets } from '../lib/progress.js';
+import { dayBlocks, monthTotal, staffCards } from '../lib/targetBoard.js';
 import { Person } from '../people/Avatar.jsx';
 import { isValidMonth, monthName, monthStart, shiftMonth } from '../lib/time.js';
 import { useConfirm } from '../ui/Confirm.jsx';
@@ -13,13 +15,16 @@ import { useToast } from '../ui/Toast.jsx';
 import { Spinner, TypeIcon } from '../ui/bits.jsx';
 import { TargetsSkeleton } from '../components/skeleton/PageSkeletons.jsx';
 import { IconCheck } from '../ui/icons.jsx';
+import { MonthPanel, MonthSkeleton } from '../targets/MonthPanel.jsx';
+import { Team } from '../targets/Team.jsx';
+import { useMonthContent, useWhileVisible } from '../targets/useMonthContent.js';
 
 const digits = (v) => String(v ?? '').replace(/\D/g, '').slice(0, 3);
 const toInt = (v) => (v === '' || v == null ? 0 : Number(v));
 const byName = (a, b) => a.display_name.localeCompare(b.display_name);
 const sameMonth = (row, iso) => String(row.month).slice(0, 10) === iso;
 
-/** "Total 122 · ▶ 67 Reels · ▦ 55 Feed" */
+/** "Subtotal 122 · ▶ 67 Reels · ▦ 55 Feed" */
 function Sum({ label, sum }) {
   return (
     <p className="tsum">
@@ -287,6 +292,32 @@ function TargetRow({ row, monthIso, onSaved, onCleared }) {
   );
 }
 
+/**
+ * The month at a glance (update v10, file 07): the target and the uploads per day, then one card per person. Drawn from
+ * the same targets as the tables below it, so a saved target shows here at once.
+ */
+function AtAGlance({ month, targets, ready, content }) {
+  const app = useAppData();
+  const today = useToday();
+  const { items } = content;
+  const board = useMemo(() => dayBlocks(items, month, today), [items, month, today]);
+  const total = useMemo(() => monthTotal({ items, targets, month, today }), [items, targets, month, today]);
+  const cards = useMemo(() => staffCards({ items, people: app.people, targets, month, today }), [items, app.people, targets, month, today]);
+
+  // while another month is being read, the last one stays, dimmed
+  const shown = useRef(null);
+  if (ready) shown.current = { board, total, cards, items, month };
+  const view = shown.current;
+  if (!view) return <MonthSkeleton />;
+  const same = { month: view.month, today, waiting: !ready };
+  return (
+    <>
+      <MonthPanel board={view.board} total={view.total} items={view.items} {...same} />
+      <Team cards={view.cards} {...same} />
+    </>
+  );
+}
+
 /** /admin/targets (09 §10): every active staff member × each brand in their tracker. */
 export function TargetsPage() {
   const api = useApi();
@@ -299,6 +330,9 @@ export function TargetsPage() {
   const monthIso = monthStart(month);
   const prevIso = monthStart(prevMonth);
   const [data, setData] = useState({ status: 'loading', rows: [], error: null });
+  const content = useMonthContent(month);
+  const reads = useRef(0);
+  const writes = useRef(0); // counts what is saved here: an answer that was already on its way then is too old
 
   // a lane's "Targets" link carries ?month=YYYY-MM
   const asked = searchParams.get('month');
@@ -306,16 +340,29 @@ export function TargetsPage() {
     if (isValidMonth(asked)) setMonth(asked);
   }, [asked, setMonth]);
 
-  const load = useCallback(async () => {
-    setData((d) => ({ ...d, status: d.rows.length ? 'refreshing' : 'loading' }));
-    const r = await api.listTargetsForMonths([monthIso, prevIso]);
-    if (r.error) setData({ status: 'error', rows: [], error: friendlyError(r.error) });
-    else setData({ status: 'ready', rows: r.data ?? [], error: null, for: monthIso });
-  }, [api, monthIso, prevIso]);
+  // `quiet`: read again in the background; the tables only change when the answer is good and still up to date
+  const load = useCallback(
+    async (quiet = false) => {
+      reads.current += 1;
+      const mine = reads.current;
+      const before = writes.current;
+      if (!quiet) setData((d) => ({ ...d, status: d.rows.length ? 'refreshing' : 'loading' }));
+      const r = await api.listTargetsForMonths([monthIso, prevIso]);
+      if (mine !== reads.current) return;
+      if (quiet && (r.error || before !== writes.current)) return;
+      if (r.error) setData({ status: 'error', rows: [], error: friendlyError(r.error) });
+      else setData({ status: 'ready', rows: r.data ?? [], error: null, for: monthIso });
+    },
+    [api, monthIso, prevIso],
+  );
 
   useEffect(() => {
     load();
   }, [load]);
+  useWhileVisible(() => {
+    content.read();
+    if (data.status === 'ready') load(true);
+  });
 
   const current = useMemo(() => data.rows.filter((r) => sameMonth(r, monthIso)), [data.rows, monthIso]);
   const previous = useMemo(() => data.rows.filter((r) => sameMonth(r, prevIso)), [data.rows, prevIso]);
@@ -353,12 +400,12 @@ export function TargetsPage() {
     [app, current],
   );
 
-  const grand = sumTargets(current);
-
   const onSaved = useCallback((row) => {
+    writes.current += 1;
     setData((d) => ({ ...d, rows: [...d.rows.filter((r) => r.id !== row.id), row] }));
   }, []);
   const onCleared = useCallback((id) => {
+    writes.current += 1;
     setData((d) => ({ ...d, rows: d.rows.filter((r) => r.id !== id) }));
   }, []);
 
@@ -394,6 +441,7 @@ export function TargetsPage() {
       toast(friendlyError(r.error), { tone: 'danger', duration: 6500 });
       return;
     }
+    writes.current += 1;
     setData((d) => {
       const ids = new Set((r.data ?? []).map((x) => x.id));
       return { ...d, rows: [...d.rows.filter((x) => !ids.has(x.id)), ...(r.data ?? [])] };
@@ -401,33 +449,31 @@ export function TargetsPage() {
     toast(`Copied ${n} ${n === 1 ? 'target' : 'targets'} from ${prevName}`);
   }
 
+  const noContent = content.month !== month && content.error;
+
   return (
     <div className="targets-page">
       <PageHeader title="Targets" showMonth />
 
-      <div className="targets-top">
-        <Sum label="Total" sum={grand} />
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={copyFromPrevious}
-          disabled={data.status !== 'ready'}
-          title={`Fill empty rows with ${monthName(prevMonth)}'s Reels and Feed`}
-        >
-          Copy from {monthName(prevMonth)}
-        </button>
-      </div>
-      <p className="targets-help">
-        One row per person and brand. Type Reels and Feed (0–500); Total is always their sum, and typing a Total sets Feed to
-        Total − Reels. A row saves when you leave it; Esc undoes. Staff see the targets of their brands but can't change them.
-      </p>
+      {noContent ? (
+        <div className="notice notice-danger tb-notice" role="alert">
+          <div>
+            <p>The content of {monthName(month)} couldn’t be read. {content.error}</p>
+            <button type="button" className="link-btn" onClick={content.read}>
+              Try again
+            </button>
+          </div>
+        </div>
+      ) : (
+        data.status !== 'error' && <AtAGlance month={month} targets={current} content={content} ready={data.for === monthIso && content.month === month} />
+      )}
 
       {data.status === 'loading' && <TargetsSkeleton />}
       {data.status === 'error' && (
         <div className="notice notice-danger" role="alert">
           <div>
             <p>{data.error}</p>
-            <button type="button" className="link-btn" onClick={load}>
+            <button type="button" className="link-btn" onClick={() => load()}>
               Try again
             </button>
           </div>
@@ -435,11 +481,24 @@ export function TargetsPage() {
       )}
 
       {(data.status === 'ready' || data.status === 'refreshing') &&
-        groups.map((g) => (
+        groups.map((g, i) => (
           <section key={g.role.id} className="tgroup" aria-labelledby={`tg-${g.role.id}`}>
             <div className="tgroup-head">
               <h2 id={`tg-${g.role.id}`}>{g.role.name}</h2>
-              <Sum label="Subtotal" sum={g.sum} />
+              <div className="tb-head-end">
+                <Sum label="Subtotal" sum={g.sum} />
+                {i === 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={copyFromPrevious}
+                    disabled={data.status !== 'ready'}
+                    title={`Fill empty rows with ${monthName(prevMonth)}'s Reels and Feed`}
+                  >
+                    Copy from {monthName(prevMonth)}
+                  </button>
+                )}
+              </div>
             </div>
             {g.rows.length === 0 ? (
               <p className="empty-line">Nobody handles this tracker's brands yet. Give someone its brands on the People page.</p>

@@ -13,6 +13,7 @@ import { TrackerRoute, TrackerView } from './pages/TrackerPages.jsx';
 import { Dashboard } from './admin/Dashboard.jsx';
 import { PeoplePage } from './admin/PeoplePage.jsx';
 import { TargetsPage } from './admin/TargetsPage.jsx';
+import { BackofficePage } from './backoffice/BackofficePage.jsx';
 import { ProjectsPage } from './projects/ProjectsPage.jsx';
 import { ProjectsProvider } from './projects/ProjectsProvider.jsx';
 import { ActivityPage } from './activity/ActivityPage.jsx';
@@ -153,6 +154,15 @@ function RoutesInner() {
             element={
               <RequireAdmin>
                 <TargetsPage />
+              </RequireAdmin>
+            }
+          />
+          {/* update v10 (file 01): where admins put in the numbers the Dashboard shows */}
+          <Route
+            path="admin/backoffice"
+            element={
+              <RequireAdmin>
+                <BackofficePage />
               </RequireAdmin>
             }
           />

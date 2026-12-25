@@ -10,6 +10,7 @@ import { addDays, currentMonthWIB, daysInMonth, monthStart, shiftMonth, todayWIB
 import { weekRange } from '../../lib/week.js';
 import { seedDesignRequests } from './v8.js';
 import { seedV9 } from './v9.js';
+import { seedV10 } from './v10.js';
 
 export const ROLES = [
   { id: 'admin', name: 'Admin', is_admin: true, layout: null, sort_order: 0 },
@@ -37,9 +38,9 @@ export const BRANDS = [
   { id: 'corvel', name: 'Corvel', instagram_handle: 'corvel.bybehomy', sort_order: 52 },
   { id: 'hoteru', name: 'Hoteru', instagram_handle: 'hote_ru', sort_order: 53 },
   { id: 'purnava', name: 'Purnava', instagram_handle: 'purnava.bybehomy', sort_order: 54 },
-  { id: 'arki', name: 'ARKI', instagram_handle: null, sort_order: 60 },
+  { id: 'arki', name: 'ARKI', instagram_handle: 'asosiasikost', sort_order: 60 },
   { id: 'athero', name: 'Athero', instagram_handle: 'atheroarena', sort_order: 61 },
-  { id: 'everue', name: 'Everue', instagram_handle: 'everue.id', sort_order: 62 },
+  { id: 'everue', name: 'Everue', instagram_handle: 'everue.co', sort_order: 62 },
   { id: 'beyondcy', name: 'Beyondcy', instagram_handle: 'beyondcy.co', sort_order: 63 },
 ];
 
@@ -79,6 +80,12 @@ export const PEOPLE = [
   { id: 'u-rina', email: 'rina.new@beyondcy.co', display_name: 'rina.new', role_id: null, is_active: true },
   { id: 'u-bagas', email: 'bagas@beyondcy.co', display_name: 'Bagas', role_id: 'beefix', is_active: false },
   { id: 'u-client', email: 'client@example.com', display_name: 'Nadia', role_id: 'stakeholder', is_active: true },
+  // update v10: stakeholders whose email decides which accounts they see (Nadia and Bram: no rule yet)
+  { id: 'u-sari', email: 'sari@beefix.co', display_name: 'Sari', role_id: 'stakeholder', is_active: true },
+  { id: 'u-contoh', email: 'contoh@behomy.co', display_name: 'Contoh', role_id: 'stakeholder', is_active: true },
+  { id: 'u-tomi', email: 'tomi@behomy.co', display_name: 'Tomi', role_id: 'stakeholder', is_active: true },
+  { id: 'u-maya', email: 'maya@stakeholder.co', display_name: 'Maya', role_id: 'stakeholder', is_active: true },
+  { id: 'u-bram', email: 'bram@unknown.co', display_name: 'Bram', role_id: 'stakeholder', is_active: true },
 ].map((p) => ({ ...p, avatar_path: null, avatar_updated_at: null, created_at: '2026-10-01T02:00:00Z' }));
 
 export const EXEMPT = ['u-admin'];
@@ -183,7 +190,9 @@ export function addLog(store, entry, { source } = {}) {
                 ? 'nudge' // update v6
                 : action.startsWith('design_request_')
                   ? 'design_request' // update v8
-                  : 'other';
+                  : action.startsWith('backoffice_')
+                    ? 'backoffice' // update v10
+                    : 'other';
   const b = entry.changes?.brand_id;
   const brand =
     entry.brand_id ??
@@ -896,6 +905,9 @@ export function createStore() {
 
   // ---------------------------------------------------------------- v9: calendar history, "this point last month"
   seedV9(store);
+
+  // ---------------------------------------------------------------- v10: the Backoffice
+  seedV10(store, { addLog, uid });
 
   return store;
 }

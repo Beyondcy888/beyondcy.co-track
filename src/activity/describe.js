@@ -7,6 +7,9 @@
 //          for content, can open the item's drawer
 //   quote: a revision note, a comment, a target note
 //   details: [{ label, old?, new?, value?, kind?: 'text' | 'links' | 'pictures' }]
+//   detailsLabel: the words on the fold, when "Show the change" doesn't say it (v10)
+import { countsText } from '../backoffice/lib/boText.js';
+import { placeName } from '../backoffice/sections.js';
 import { FIELD_LABELS, STATUS_LABELS, TYPE_LABELS, joinWords } from '../lib/fields.js';
 import { nudgeAboutText } from '../lib/control.js';
 import { formatValue, itemChangeText, preview } from '../lib/history.js';
@@ -293,10 +296,43 @@ export function describeLogEntry(entry, ctx = {}) {
     case 'design_request_form_closed':
       return { ...base, parts: [T('closed the design request form')] };
 
+    // ---------------------------------------------------------------- backoffice (update v10, file 01 §9)
+    case 'backoffice_published': {
+      const same = Number(c.same) || 0;
+      return {
+        ...base,
+        parts: [T(c.source === 'manual' ? 'typed numbers for ' : 'updated '), S(uploadPlace(entry, c, ctx)), T(`: ${countsText(c)}`)],
+        details: [...fileDetail(c.file), ...(c.file && same ? [{ label: 'Already there', value: String(same), kind: 'text' }] : [])],
+        detailsLabel: 'Show the upload',
+      };
+    }
+    case 'backoffice_undone':
+      return {
+        ...base,
+        parts: [T('took back an upload of '), S(uploadPlace(entry, c, ctx))],
+        details: [
+          ...fileDetail(c.file),
+          ...(c.uploaded_at ? [{ label: 'Uploaded', value: `${wibTime(c.uploaded_at)}${c.uploaded_by ? ` by ${c.uploaded_by}` : ''}`, kind: 'text' }] : []),
+        ],
+        detailsLabel: 'Show the upload',
+      };
+    case 'backoffice_access_changed': {
+      const rule = S(entry.summary || 'a rule');
+      const details = [{ label: 'Accounts', old: textOrDash(ruleAccounts(c.old, ctx)), new: textOrDash(ruleAccounts(c.new, ctx)), kind: 'text' }];
+      if (!c.new) return { ...base, parts: [T('removed the rule '), rule], details };
+      return { ...base, parts: [T('changed who sees what: '), rule, T(` → ${ruleAccounts(c.new, ctx)}`)], details };
+    }
+
     default:
       return { ...base, parts: [T(String(entry.action || 'made a change').replace(/_/g, ' '))] };
   }
 }
+
+/** "Beefix · Posts · Instagram": the summary is the account's name as it was then. */
+const uploadPlace = (entry, c, ctx) => [entry.summary || ctx.brandName?.(c.account) || c.account, placeName(c.section, c.platform)].filter(Boolean).join(' · ');
+const fileDetail = (file) => (file ? [{ label: 'File', value: String(file), kind: 'text' }] : []);
+/** { all, accounts } → "every account" · "Behomy, Behomy Group" · null when there was no rule */
+const ruleAccounts = (v, ctx) => (!v ? null : v.all ? 'every account' : (v.accounts ?? []).map((id) => ctx.brandName?.(id) ?? id).join(', ') || 'no accounts');
 
 const DR_STATUS = { new: 'New', in_progress: 'In progress', done: 'Done', rejected: 'Rejected' };
 

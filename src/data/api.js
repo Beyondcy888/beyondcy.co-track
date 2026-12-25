@@ -583,6 +583,22 @@ export const supabaseApi = {
    */
   getActivityCalendar: (scope = 'me') => supabase.rpc('get_activity_calendar', { p_scope: scope }),
 
+  // ------------------------------------------------------------ Backoffice (update v10, admins only)
+  boAccounts: (month) => supabase.rpc('bo_accounts', { p_month: `${month}-01` }),
+  boStatus: (brandId, month) => supabase.rpc('bo_status', { p_brand: brandId, p_month: `${month}-01` }),
+  boRows: ({ brandId, section, platform = '', from, to }) =>
+    supabase.rpc('bo_rows', { p_brand: brandId, p_section: section, p_platform: platform, p_from: from, p_to: to }),
+  boPublish: ({ brandId, section, platform = '', rows, publish = false, source = 'file', fileName = null, fileHash = null, account = null, check = null }) =>
+    supabase.rpc('bo_publish', {
+      p_brand: brandId, p_section: section, p_platform: platform, p_rows: rows, p_publish: publish, p_source: source,
+      p_file_name: fileName, p_file_hash: fileHash, p_account: account, p_check: check,
+    }),
+  boUndo: (uploadId) => supabase.rpc('bo_undo', { p_upload: uploadId }),
+  boHistory: (brandId = null, before = null, limit = 50) => supabase.rpc('bo_history', { p_brand: brandId, p_before: before, p_limit: limit }),
+  boAccess: () => supabase.rpc('bo_access'),
+  boSetAccess: ({ rule, all, brandIds }) => supabase.rpc('bo_set_access', { p_rule: rule, p_all: all, p_brands: brandIds }),
+  boDeleteAccess: (rule) => supabase.rpc('bo_delete_access', { p_rule: rule }),
+
   // ------------------------------------------------------------ people (Admin)
   listPeople: () => supabase.from('profiles').select(PERSON_SELECT).order('display_name'),
   async updatePerson(id, patch) {
