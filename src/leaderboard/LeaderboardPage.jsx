@@ -16,8 +16,9 @@ import { ActivityCalendar } from './ActivityCalendar.jsx';
 import { BusiestDay, LastMonth, OnTheWay, TeamUploads, YourMonth } from './cards.jsx';
 import { FlipClock } from './FlipClock.jsx';
 import { useWidth } from './lbBits.jsx';
-import { compareOrder, headline, seenOrder } from './lbText.js';
+import { headline } from './lbText.js';
 import { Race } from './Race.jsx';
+import { nextRace, rememberOrder } from './seen.js';
 import { TugOfWar } from './TugOfWar.jsx';
 
 const REFRESH_MS = 60000;
@@ -59,26 +60,21 @@ export function LeaderboardPage() {
   const scopeRef = useRef(scope);
   const [error, setError] = useState(null);
   const [scene, setScene] = useState(null);
-  const shownOrder = useRef(null);
+  const race = useRef({ shown: null, watched: null, waiting: false }); // the orders on the screen and last watched (seen.js)
   const hasData = useRef(false);
   const warned = useRef(false);
 
   /** firstOpen: the page was just opened (or a new month began); otherwise a quiet refresh. */
   const open = useCallback(
     (d, firstOpen) => {
-      const order = d.top.map((p) => p.profile_id);
-      let seen = seenOrder(d);
-      if (!firstOpen && shownOrder.current) seen = shownOrder.current; // page already open: compare with what is on screen
-      const { changed, climbed } = compareOrder(seen, order);
       const still = prefersReducedMotion();
-      const news = climbed ? headline(seen, d.top, meId) : null;
       // a change is acted out once (02 §5); otherwise the entrance on every opening (02 §4); a refresh
       // that changes nothing only updates the numbers
-      const sceneMode = still ? 'still' : climbed ? 'change' : firstOpen ? 'entrance' : changed ? 'quiet' : 'update';
-      setScene({ mode: sceneMode, top: d.top, seen, news, pill: still && climbed, token: `${Date.now()}-${Math.random()}` });
-      shownOrder.current = order;
-      // remember what this person has now seen, so the change plays only once (on any device)
-      if (!d.seen || d.seen.month !== d.month || changed) api.markLeaderboardSeen(order);
+      const { mode: sceneMode, seen, order, climbed, watched, waiting, remember } = nextRace({ d, firstOpen, still, ...race.current });
+      const news = climbed ? headline(seen, d.top, meId) : null;
+      setScene({ mode: sceneMode, top: d.top, seen, news, pill: still && climbed, first: firstOpen, token: `${Date.now()}-${Math.random()}` });
+      race.current = { shown: order, watched, waiting };
+      if (remember) rememberOrder(api, order);
       if (!(d.v >= 9) && !warned.current) {
         warned.current = true;
         console.warn('[leaderboard] 14_update_v9.sql has not been run yet: the cards that need its data are hidden.');
@@ -88,6 +84,14 @@ export function LeaderboardPage() {
     },
     [api, meId],
   );
+
+  /** The overtake has been on the screen: remember it, so it plays only once for this person (on any device). */
+  const onWatched = useCallback(() => {
+    const { shown, waiting } = race.current;
+    if (!waiting) return;
+    race.current = { shown, watched: shown, waiting: false };
+    rememberOrder(api, shown);
+  }, [api]);
 
   const takeCalendar = useCallback((r, asked) => {
     if (asked !== scopeRef.current) return; // the switch was pressed again meanwhile
@@ -172,7 +176,7 @@ export function LeaderboardPage() {
         {lb && width > 0 && (
           <div className="lb9-grid">
             <FlipClock key={lb.month} data={lb} offset={data.offset} mode={mode} onOver={() => load(true)} />
-            <Race scene={scene} meId={meId} mode={mode} />
+            <Race scene={scene} meId={meId} mode={mode} onWatched={onWatched} />
             {v9 && <TeamUploads data={lb} index={2} />}
             <TugOfWar data={lb} index={3} mode={mode} />
             <OnTheWay data={lb} index={4} mode={mode} />

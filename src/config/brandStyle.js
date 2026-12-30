@@ -37,20 +37,25 @@ export const BRAND_STYLE = {
   // The wordmark is the faint background. Its colour is the tracker's own green: the card keeps name
   // and numbers in the normal text colour, like every other brand, so it never looks selected.
   beyondcy: { logo: 'brand-logos/beyondcy-mark.webp', color: '#9ECD59', ratio: 1.53, ghost: 'brand-logos/beyondcy.webp', ghostRatio: 4.74 },
+  // update v11: three new clients. These are the owner's logos exactly as they were sent, only trimmed and
+  // made smaller. To change one later: replace the file, and correct `ratio` when its shape is different.
+  artisanerie: { logo: 'brand-logos/artisanerie.webp', color: '#FF6600', ratio: 1.08 },
+  gihon: { logo: 'brand-logos/gihon.webp', color: '#B59A6C', ratio: 2.1 },
+  sheriff_ranch: { logo: 'brand-logos/sheriff_ranch.webp', color: '#F9B91C', ratio: 0.92 },
 };
 
 /**
- * The owner's order for the thirteen brand tiles (update v7, file 02 §3; Beyondcy since update v9,
- * file 07 §4): on desktop six on top and seven below, one scrolling row on smaller screens.
+ * The owner's order for the sixteen brand tiles (update v11): from 1280px eight on top and eight
+ * below, one scrolling row on smaller screens.
  * Lists and filters use the same order.
  */
 export const BRAND_ORDER = [
-  'behomy', 'behomy_group', 'purnava', 'hoteru', 'corvel', 'homy8',
-  'beefix', 'kedai_makmoer_88', 'lahap', 'arki', 'athero', 'everue', 'beyondcy',
+  'behomy', 'behomy_group', 'purnava', 'hoteru', 'corvel', 'homy8', 'beefix', 'kedai_makmoer_88',
+  'lahap', 'arki', 'athero', 'everue', 'beyondcy', 'artisanerie', 'gihon', 'sheriff_ranch',
 ];
 
 /** How many tiles the top row has on desktop; the rest share the second row. */
-export const BRAND_TOP_ROW = 6;
+export const BRAND_TOP_ROW = 8;
 
 /** A brand added later has no entry yet: it gets its initial and the Beyondcy green. */
 const FALLBACK = { logo: null, color: '#9ECD59', ratio: 1 };
@@ -70,7 +75,7 @@ export function orderBrands(brands) {
 
 /**
  * Where a brand's card goes (04 §2):
- *   single tracker       → the tracker            (Beefix, Homy8, ARKI, Athero, Everue, Beyondcy)
+ *   single tracker       → the tracker            (Beefix, Homy8, ARKI, Athero, Everue, Beyondcy, Artisanerie, Gihon, Sheriff Ranch)
  *   several brand pages  → that brand's page      (Lahap, Kedai Makmoer 88)
  *   team tracker         → that brand's page too  (the Behomy brands, since update v6)
  */

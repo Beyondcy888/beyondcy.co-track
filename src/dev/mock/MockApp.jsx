@@ -1,14 +1,18 @@
 // DEV ONLY: `npm run mock` → the real UI on fake data, no Supabase.
 // Pick who you are with ?as=admin|admin2|excel|dika|zaki|arum|ilyas|anne|rina|bagas|client|out
 // (remembered for the tab). ?bar=0 hides the persona bar (for clean screenshots).
+// ?race=leader|overtake|newcomer|takeover (v11): everybody has seen the race, then this overtake happens; so
+// whoever opens the Leaderboard sees it once. Reload the address to get it again.
 // "admin" is Admin Beyondcy (maintenance-exempt); "admin2" is a second Admin who is locked out.
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { BrowserRouter } from 'react-router-dom';
 import { AppRoutes, UiProviders } from '../../App.jsx';
 import { AuthContext } from '../../auth/AuthContext.js';
 import { ApiContext } from '../../data/ApiContext.js';
+import { currentMonthWIB, monthStart, shiftMonth } from '../../lib/time.js';
 import { createStore } from './store.js';
 import { createMockApi } from './mockApi.js';
+import { standings } from './v8.js';
 import '../dev.css';
 
 const PERSONAS = {
@@ -53,13 +57,28 @@ function initialPersona() {
 }
 
 const store = createStore(); // one store per page load (survives StrictMode re-renders)
+const race = new URLSearchParams(window.location.search).get('race');
+let raceReady = !['leader', 'overtake', 'newcomer', 'takeover'].includes(race);
+/** ?race=…: the order of now is what everybody has seen, and then somebody overtakes. */
+function prepareRace(api) {
+  if (raceReady) return;
+  raceReady = true;
+  const month = monthStart(currentMonthWIB());
+  const order = standings(store, month, monthStart(shiftMonth(currentMonthWIB(), 1))).slice(0, 3).map((s) => s.profile_id);
+  store.people.forEach((p) => (store.leaderboardSeen[p.id] = { month, order, seen_at: new Date().toISOString() }));
+  api.lbScenario(race);
+}
 
 export function MockApp() {
   const [persona, setPersona] = useState(initialPersona);
   const [version, setVersion] = useState(0);
   const personaRef = useRef(PERSONAS[persona]);
   personaRef.current = PERSONAS[persona];
-  const api = useMemo(() => createMockApi(store, personaRef), []);
+  const api = useMemo(() => {
+    const made = createMockApi(store, personaRef);
+    prepareRace(made);
+    return made;
+  }, []);
   if (typeof window !== 'undefined') window.__mock = { api, store };
 
   const switchTo = useCallback((next) => {

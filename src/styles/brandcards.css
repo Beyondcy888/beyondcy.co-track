@@ -1,5 +1,5 @@
 /* Brand cards on the Admin Dashboard (update v3, 04 §2; compact tiles in two rows since update v7,
-   02 §3; six on top and seven below since update v9, 07 §4).
+   02 §3; eight on top and eight below since update v11).
    Dark cards; each has a soft glow in its brand's colour from the top-left corner, a faint
    large logo in the background, a small logo, the name and the uploads of the month.
    Text sits on the dark area; the colour is used for the glow and the logo only. */
@@ -8,7 +8,7 @@
   margin-bottom: 40px;
 }
 
-/* below 1024px: ONE long row of all thirteen tiles in the owner's order, scrolling sideways with
+/* below 1280px: ONE long row of all sixteen tiles in the owner's order, scrolling sideways with
    snap; the tiles keep a fixed width, and the edge where more are waiting fades out. The two
    rows of the markup dissolve (display: contents), so every tile sits in the one scrolling row. */
 .brand-cards {
@@ -32,9 +32,8 @@
   list-style: none;
 }
 
-/* 1024px and wider: two rows of equal-width tiles in the same total width (six on top, seven
-   below, so the second row's tiles are a little narrower), both rows the same height */
-@media (min-width: 1024px) {
+/* 1280px and wider: two rows of eight equal-width tiles, both rows the same height */
+@media (min-width: 1280px) {
   .brand-cards {
     display: grid;
     grid-auto-rows: 1fr;

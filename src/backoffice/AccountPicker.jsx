@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useNow } from '../data/useNow.js';
 import { prefersReducedMotion } from '../lib/motion.js';
 import { SkeletonBlock, SkeletonLine, SkeletonRegion } from '../components/skeleton/Skeleton.jsx';
@@ -17,6 +17,17 @@ function Folder({ id, name }) {
       </span>
     </span>
   );
+}
+
+/** '@artisanerie_indonesia' may go on to a second line, but after a dot or an underscore, not inside a word. */
+function Handle({ handle }) {
+  const parts = `@${handle}`.match(/[^._]+[._]*|[._]+/g);
+  return parts.map((part, i) => (
+    <Fragment key={i}>
+      {part}
+      <wbr />
+    </Fragment>
+  ));
 }
 
 /** The first thing on the Data tab: one folder per account (file 01 §3.1). */
@@ -49,7 +60,7 @@ export function AccountPicker({ accounts, current, onPick }) {
                 <button type="button" className={`bo-account${open === a.id ? ' is-open' : ''}`} aria-pressed={open === a.id} onClick={() => pick(a.id)}>
                   <Folder id={a.id} name={a.name} />
                   <span className="bo-account-name truncate">{a.name}</span>
-                  <span className="bo-account-handle truncate">{a.handle ? `@${a.handle}` : ' '}</span>
+                  <span className="bo-account-handle truncate">{a.handle ? <Handle handle={a.handle} /> : ' '}</span>
                   <span className={`bo-ago is-${ago.tone}`}>{ago.text}</span>
                 </button>
               </li>

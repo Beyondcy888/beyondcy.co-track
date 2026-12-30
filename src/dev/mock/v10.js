@@ -358,6 +358,9 @@ export function seedV10(store, { addLog, uid }) {
     { rule: 'stakeholder.co', all_brands: true, brands: [], updated_at: since, updated_by: 'Update v10' },
     { rule: 'beefix.co', all_brands: false, brands: ['beefix'], updated_at: since, updated_by: 'Update v10' },
     { rule: 'behomy.co', all_brands: false, brands: ['behomy', 'behomy_group'], updated_at: since, updated_by: 'Update v10' },
+    { rule: 'artisanerie.co', all_brands: false, brands: ['artisanerie'], updated_at: since, updated_by: 'Update v11' },
+    { rule: 'gihon.co', all_brands: false, brands: ['gihon'], updated_at: since, updated_by: 'Update v11' },
+    { rule: 'sheriffranch.co', all_brands: false, brands: ['sheriff_ranch'], updated_at: since, updated_by: 'Update v11' },
   );
   const boss = store.people.find((p) => p.id === 'u-admin');
   const ops = store.people.find((p) => p.id === 'u-admin2');

@@ -148,10 +148,21 @@
   background: linear-gradient(160deg, #1e1d25 0%, #17161c 62%, #151419 100%);
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 1280px) {
   .sk-brand-card {
     flex: 1 1 0;
     width: auto;
+  }
+
+  /* v11: in a narrower row "Kedai Makmoer 88" takes two lines and makes every tile a little higher */
+  .sk-brand-cards .brand-row {
+    container-type: inline-size;
+  }
+
+  @container (max-width: 1165px) {
+    .sk-brand-card {
+      min-height: 111.2px;
+    }
   }
 }
 

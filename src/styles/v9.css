@@ -751,6 +751,7 @@
 
 /* ------------------------------------------------------------------ the race (file 02) */
 .lbc-race {
+  scroll-margin-block: 72px 16px; /* v11: an overtake scrolls the race into view */
   padding: 0;
 }
 
@@ -1067,7 +1068,7 @@
 .tu-tiles {
   display: grid;
   flex: 1;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr)); /* v11: 16 brands, four by four */
   grid-auto-rows: minmax(74px, 1fr);
   gap: 8px;
   margin-top: 18px;
@@ -1183,10 +1184,6 @@
     opacity: 0;
     transform: translateY(-16px);
   }
-}
-
-.lb9.is-phone .tu-tiles {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .lb9.is-phone .lbc-team .lbc-num {

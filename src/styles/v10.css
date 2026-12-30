@@ -128,8 +128,8 @@ a.toast-action:hover {
 /* ------------------------------------------------------------ which account? (01 §3.1) */
 .bo-folders {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(8, minmax(0, 1fr)); /* v11: 16 accounts, eight and eight */
+  gap: 12px 4px;
   margin-top: 14px;
 }
 
@@ -213,6 +213,26 @@ button.bo-account:hover {
   min-height: 1.5em;
   color: var(--text-dim);
   font-size: var(--fs-xs);
+}
+
+/* v11: eight in a row are narrower, so a long name or handle goes on to a second line instead of being cut */
+@media (min-width: 721px) {
+  .bo-folders .bo-account {
+    padding-inline: 6px;
+  }
+
+  .bo-folders .bo-account::after {
+    right: 6px;
+    left: 6px;
+  }
+}
+
+.bo-folders .bo-account-name.truncate,
+.bo-folders .bo-account-handle.truncate {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-wrap: balance;
 }
 
 .bo-ago {
@@ -1843,13 +1863,15 @@ select.bo-target-input option {
   }
 }
 
+@media (max-width: 1279px) {
+  .bo-folders {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 1100px) {
   .bo-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .bo-folders {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .bo-two-columns {

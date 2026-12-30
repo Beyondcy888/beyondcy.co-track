@@ -3,7 +3,8 @@
 // right) carrying the trophy, 2nd in the middle, 3rd at the back. Four ways to show it:
 //   entrance  every time the page opens: the runners run in from the left
 //   change    plays once per person, when somebody stands higher than they last saw: a change of
-//             leader is the trip and the trophy (5a), anything behind the leader a plain overtake (5b)
+//             leader is the trip and the trophy (5a), anything behind the leader a plain overtake (5b).
+//             It waits until the race is really in view, and only then counts as watched (v11)
 //   quiet     a refresh where nothing moved up: everybody simply stands at their place, running
 //   still     reduced motion: one picture, mid-stride
 // One requestAnimationFrame loop draws everything and stops while the card is off-screen or the tab
@@ -25,6 +26,14 @@ const RACE_EASE = bezier(0.22, 0.9, 0.3, 1);
 // the letter avatars' tones (avatar.css), for a head without a photo
 const TONES = [['#4d2c3a', '#f3c8d6'], ['#1d4442', '#a8e2d9'], ['#4b401d', '#ecdba0'], ['#4d2745', '#f1c1e2'], ['#4e2e25', '#f1cabb'], ['#45403a', '#e8dfd0']];
 const mix = (a, b, w) => a + (b - a) * w;
+/** A change starts after everybody has been running at their old place for this long, in view (s). */
+const LEAD_IN = 0.7;
+/** Is (nearly) all of the scene on the screen? */
+function inView(el) {
+  if (!el) return false;
+  const r = el.getBoundingClientRect();
+  return Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0) >= 0.92 * Math.min(r.height, window.innerHeight * 0.9);
+}
 
 /** The scene's own measures: a 1000-wide picture on desktop and tablet, real pixels on phones (02 §8). */
 function geometry(mode, width) {
@@ -62,10 +71,11 @@ function Head({ person, ghost, url, isMe }) {
 }
 
 /**
- * scene: { mode: 'entrance' | 'change' | 'quiet' | 'still' | 'update', top, seen, news, token }
- * ('update': the same order as on screen, only the numbers may differ.)
+ * scene: { mode: 'entrance' | 'change' | 'quiet' | 'still' | 'update', top, seen, news, first, token }
+ * ('update': the same order as on screen, only the numbers may differ; 'first': the page was just opened.)
+ * onWatched(): the change has just been acted out in view.
  */
-export function Race({ scene, meId, mode }) {
+export function Race({ scene, meId, mode, onWatched }) {
   const app = useAppDataOptional();
   const card = useRef(null);
   const stage = useRef(null);
@@ -75,7 +85,7 @@ export function Race({ scene, meId, mode }) {
   const geoKey = `${geo.mode}-${geo.W}`;
 
   // who is drawn: list [{ key, id, ghost }]; `plan` when a change is to be acted out; `resized` when only the scene's size changed
-  const [cast, setCast] = useState({ v: 0, list: [], plan: null, resized: false });
+  const [cast, setCast] = useState({ v: 0, list: [], plan: null, scene: null, resized: false });
   const [people, setPeople] = useState({}); // id → the person, as in `top`
   const [order, setOrder] = useState([]); // the order shown by the tags and chips: [{ id, ghost }]
   const [mute, setMute] = useState(false); // numbers hidden while a change plays (only the order was remembered)
@@ -83,10 +93,12 @@ export function Race({ scene, meId, mode }) {
 
   const els = useRef(new Map()); // actor key → { g, body, far, mid, arm, head, ring, streak, tag, count }
   const fx = useRef({}); // the shared pieces: trophy, dust, lines, …
-  const st = useRef({ actors: new Map(), trophy: {}, t: 0, tl: null, tl0: 0, tlEnd: 0, last: 0, boost: 1, dust: [], lines: [], spark: null, bump: null, raf: 0 });
+  const st = useRef({ actors: new Map(), trophy: {}, t: 0, tl: null, tl0: 0, tlEnd: 0, last: 0, boost: 1, dust: [], lines: [], spark: null, bump: null, raf: 0, waiting: false, seenFor: 0 });
   const timers = useRef([]);
   const sceneRef = useRef(scene);
   sceneRef.current = scene;
+  const watchedRef = useRef(onWatched);
+  watchedRef.current = onWatched;
 
   const later = (ms, fn) => timers.current.push(setTimeout(fn, ms));
   const reg = (key, name) => (el) => {
@@ -238,6 +250,12 @@ export function Race({ scene, meId, mode }) {
   function draw(dt) {
     const s = st.current;
     s.t += dt;
+    if (s.waiting) {
+      // a change waits for its viewer: everybody runs at the old places until the race is in view
+      s.seenFor = inView(stage.current) ? s.seenFor + dt : 0;
+      s.waiting = s.seenFor < LEAD_IN;
+      s.tl0 = s.t;
+    }
     if (s.tl) s.tl.time(s.t - s.tl0);
     drawWorld(dt);
     s.actors.forEach((a) => {
@@ -294,7 +312,7 @@ export function Race({ scene, meId, mode }) {
       list = [...ids].reverse().map((id) => ({ key: `${scene.token}:${id}`, id, ghost: false }));
     }
     els.current = new Map();
-    setCast((c) => ({ v: c.v + 1, list, plan, resized: false }));
+    setCast((c) => ({ v: c.v + 1, list, plan, scene, resized: false }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene?.token]);
 
@@ -309,7 +327,7 @@ export function Race({ scene, meId, mode }) {
   // ------------------------------------------------------------------ … and what they do
   useLayoutEffect(() => {
     const s = st.current;
-    const sc = sceneRef.current;
+    const sc = cast.scene;
     if (!sc || !cast.v) return undefined;
     // a resize while a scene is still playing starts that scene again at the new size; afterwards
     // everybody simply stands at their place
@@ -326,11 +344,14 @@ export function Race({ scene, meId, mode }) {
     s.bump = null;
     s.dust = Array.from({ length: 12 }, () => ({ on: false }));
     s.lines = Array.from({ length: g.lines }, () => ({ x: Math.random() * g.W, y: 26 + Math.random() * (g.G - 70), len: 40 + Math.random() * 80, v: (420 + Math.random() * 180) * (g.mode === 'phone' ? 0.6 : 1) }));
-    const top = sc.top;
+    // a refresh since then has the same order (or this would be a new scene), but maybe newer numbers
+    const top = sceneRef.current?.mode === 'update' ? sceneRef.current.top : sc.top;
     const k = g.k;
     const off = -130 * k;
     const still = prefersReducedMotion();
-    const modeNow = still ? 'still' : settled || sc.mode === 'update' ? 'quiet' : sc.mode;
+    const modeNow = still ? 'still' : settled ? 'quiet' : sc.mode;
+    s.waiting = modeNow === 'change' && Boolean(cast.plan);
+    s.seenFor = 0;
     const person = (id) => top.find((p) => p.profile_id === id);
     const actor = (c, place) => {
       const a = { key: c.key, id: c.id, ghost: c.ghost, T: STRIDE[place] ?? 0.56, phase: START_PHASE[place] ?? 0, speed: 1, x: g.xs[place] ?? off, y: 0, lean: 10, pitch: 0, trip: 0, hold: 0, scoop: 0, dim: 1, alpha: 1, streak: 0, tagW: 0, count: 0, shake: 0, ring: 0 };
@@ -390,6 +411,7 @@ export function Race({ scene, meId, mode }) {
         l.ring = 1;
         tr.holder = l.key;
         const landX = P[0] + 92 * k; // where the trophy comes down, a little ahead
+        const fallX = Math.min(P[0] - 16 * k, g.W - 192 * k); // a phone is narrow: fall further back, so the head stays in the picture
         // 0.6: the challenger leans in, strides 25% faster and comes level with the leader by 1.6
         tl.to(c, { lean: 18, speed: 1.25, streak: 1, duration: 0.2 }, 0.6);
         tl.to(c, { x: P[0] - 26 * k, duration: 1.0, ease: 'power1.inOut' }, 0.6);
@@ -398,7 +420,7 @@ export function Race({ scene, meId, mode }) {
         tl.call(() => (l.speed = 0), [], 1.6);
         tl.to(l, { trip: 1, duration: 0.18 }, 1.6);
         tl.to(l, { pitch: 75, duration: 0.5, ease: 'power2.in' }, 1.6);
-        tl.to(l, { x: P[0] - 16 * k, duration: 0.5, ease: 'power1.out' }, 1.6);
+        tl.to(l, { x: fallX, duration: 0.5, ease: 'power1.out' }, 1.6);
         tl.to(l, { hold: 0, ring: 0, duration: 0.12 }, 1.6);
         tl.call(
           () => {
@@ -451,6 +473,8 @@ export function Race({ scene, meId, mode }) {
           tr.holder = lead.a.key;
         }
       }
+      // the overtake itself has been seen: from here on it counts as watched
+      tl.call(() => watchedRef.current?.(), [], plan.leaderChange ? 2.7 : 1.9);
       // name tags reappear in the new places; the numbers count up
       tl.call(
         () => {
@@ -507,11 +531,19 @@ export function Race({ scene, meId, mode }) {
     }
 
     // the one sentence in the scene: a pill at the top, for 7 seconds
-    if (sc.news && (sc.mode === 'change' || sc.pill)) {
+    const tell = () => {
       setPill({ text: sc.news.text, bye: false });
       later(7000, () => setPill((p) => (p ? { ...p, bye: true } : p)));
       later(7500, () => setPill(null));
-    } else if (sc.mode !== 'update') setPill(null);
+    };
+    if (!(sc.news && (s.waiting || (still && sc.pill)))) setPill(null);
+    else if (still) tell();
+    else {
+      setPill(null);
+      tl.call(tell, [], 0.05); // together with the change, not while it waits
+      // the page was just opened and the race is (partly) below the edge of the screen: bring it into view
+      if (sc.first) later(500, () => s.waiting && !inView(stage.current) && card.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+    }
 
     s.tl = tl;
     s.tl0 = s.t;

@@ -71,8 +71,8 @@ export function BrandCards({ items, month }) {
   }, [items, month]);
 
   const brands = useMemo(() => orderBrands(app.brands), [app.brands]);
-  // update v9 (file 07 §4): two rows on desktop, six on top and the rest (seven) below, each row
-  // filling the same width. Below 1024px the rows dissolve into the one long row that scrolls.
+  // update v11: two rows from 1280px, eight on top and the rest (eight) below, each row filling the
+  // same width. Below 1280px the rows dissolve into the one long row that scrolls.
   const rows = useMemo(() => [brands.slice(0, BRAND_TOP_ROW), brands.slice(BRAND_TOP_ROW)].filter((r) => r.length), [brands]);
 
   // on narrower screens the row scrolls sideways: fade the edge where more cards are waiting

@@ -24,6 +24,10 @@ export const ROLES = [
   { id: 'everue', name: 'Everue', is_admin: false, layout: 'single', sort_order: 70 },
   // update v9: Beyondcy's own Instagram, a tracker like Everue's (nobody has it until People gives it)
   { id: 'beyondcy', name: 'Beyondcy', is_admin: false, layout: 'single', sort_order: 80 },
+  // update v11: three new clients, each with its own tracker (nobody has them until People gives them)
+  { id: 'artisanerie', name: 'Artisanerie', is_admin: false, layout: 'single', sort_order: 82 },
+  { id: 'gihon', name: 'Gihon', is_admin: false, layout: 'single', sort_order: 84 },
+  { id: 'sheriff_ranch', name: 'Sheriff Ranch', is_admin: false, layout: 'single', sort_order: 86 },
   // update v5: clients who only see the Beyond 360° Dashboard (10_update_v5.sql)
   { id: 'stakeholder', name: 'Stakeholder', is_admin: false, layout: null, sort_order: 90 },
 ];
@@ -42,6 +46,9 @@ export const BRANDS = [
   { id: 'athero', name: 'Athero', instagram_handle: 'atheroarena', sort_order: 61 },
   { id: 'everue', name: 'Everue', instagram_handle: 'everue.co', sort_order: 62 },
   { id: 'beyondcy', name: 'Beyondcy', instagram_handle: 'beyondcy.co', sort_order: 63 },
+  { id: 'artisanerie', name: 'Artisanerie', instagram_handle: 'artisanerie_indonesia', sort_order: 64 },
+  { id: 'gihon', name: 'Gihon', instagram_handle: 'gihonkaryapersada', sort_order: 65 },
+  { id: 'sheriff_ranch', name: 'Sheriff Ranch', instagram_handle: 'sheriffranch', sort_order: 66 },
 ];
 
 export const ROLE_BRANDS = [
@@ -58,6 +65,9 @@ export const ROLE_BRANDS = [
   ['athero', 'athero'],
   ['everue', 'everue'],
   ['beyondcy', 'beyondcy'],
+  ['artisanerie', 'artisanerie'],
+  ['gihon', 'gihon'],
+  ['sheriff_ranch', 'sheriff_ranch'],
 ].map(([role_id, brand_id]) => ({ role_id, brand_id }));
 
 export const PILLARS = ['Design', 'Education', 'Portfolio', 'Interview', 'Comedy'].map((name, i) => ({
